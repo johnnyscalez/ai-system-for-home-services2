@@ -129,7 +129,7 @@ export default function PrivacyPolicyPage() {
         </nav>
 
         <P>
-          FieldBuilt AI (&quot;FieldBuilt,&quot; &quot;we,&quot; &quot;us,&quot; or &quot;our&quot;) provides an AI-powered
+          FieldBuilt AI, a trade name of Yehonatan Cohen (Osek Murshe 213419740) (&quot;FieldBuilt,&quot; &quot;we,&quot; &quot;us,&quot; or &quot;our&quot;) provides an AI-powered
           communication and scheduling system for home service companies. This Privacy Policy explains what
           information we collect, how we use it, and the choices available to you. It applies to our website at
           fieldbuiltai.com, our application, and all related services (together, the &quot;Service&quot;).
@@ -364,7 +364,9 @@ export default function PrivacyPolicyPage() {
 
         <H2 id="contact">15. Contact Us</H2>
         <P>
-          FieldBuilt AI
+          FieldBuilt AI, a trade name of Yehonatan Cohen (Osek Murshe 213419740)
+          <br />
+          13 HaBen HaRishon St, Rishon LeZion 7524065, Israel
           <br />
           Email:{" "}
           <a href="mailto:privacy@fieldbuiltai.com" className="underline" style={{ color: C.primary }}>
@@ -381,7 +383,7 @@ export default function PrivacyPolicyPage() {
           className="mt-16 pt-8 text-xs"
           style={{ borderTop: `1px solid ${C.border}`, color: C.muted }}
         >
-          © {new Date().getFullYear()} FieldBuilt AI. All rights reserved.
+          © {new Date().getFullYear()} FieldBuilt AI. All rights reserved. FieldBuilt AI is a trade name of Yehonatan Cohen, Osek Murshe (sole proprietor) 213419740, 13 HaBen HaRishon St, Rishon LeZion 7524065, Israel.
         </div>
       </div>
     </div>

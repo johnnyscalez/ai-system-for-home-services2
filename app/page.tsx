@@ -560,7 +560,7 @@ export default function Home() {
         </div>
         <div className="mx-auto mt-14 flex max-w-[1200px] flex-wrap items-center justify-between gap-4 border-t pt-7 text-[13.5px]"
              style={{ borderColor: T.line, color: T.muted }}>
-          <span>© {new Date().getFullYear()} FieldBuilt AI. All rights reserved.</span>
+          <span>© {new Date().getFullYear()} FieldBuilt AI. All rights reserved. FieldBuilt AI is a trade name of Yehonatan Cohen (Osek Murshe 213419740), 13 HaBen HaRishon St, Rishon LeZion 7524065, Israel.</span>
           <div className="flex gap-6">
             <Link href="/privacy" className="hover:text-[#1C1917]">Privacy</Link>
             <Link href="/terms" className="hover:text-[#1C1917]">Terms</Link>

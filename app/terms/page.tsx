@@ -127,7 +127,7 @@ export default function TermsPage() {
 
         <H2 id="acceptance">1. Acceptance of Terms</H2>
         <P>
-          These Terms of Service (&quot;Terms&quot;) are an agreement between FieldBuilt AI (&quot;FieldBuilt,&quot;
+          These Terms of Service (&quot;Terms&quot;) are an agreement between FieldBuilt AI, a trade name of Yehonatan Cohen (Osek Murshe 213419740) (&quot;FieldBuilt,&quot;
           &quot;we,&quot; &quot;us&quot;) and the business that creates an account (&quot;you,&quot; the
           &quot;Customer&quot;). By creating an account, signing an order form, or using the Service, you accept these
           Terms on behalf of your company and confirm you have authority to do so. If you do not agree, do not use the
@@ -269,7 +269,9 @@ export default function TermsPage() {
 
         <H2 id="contact">16. Contact</H2>
         <P>
-          FieldBuilt AI
+          FieldBuilt AI, a trade name of Yehonatan Cohen (Osek Murshe 213419740)
+          <br />
+          13 HaBen HaRishon St, Rishon LeZion 7524065, Israel
           <br />
           Email:{" "}
           <a href="mailto:support@fieldbuiltai.com" className="underline" style={{ color: C.primary }}>
@@ -283,7 +285,7 @@ export default function TermsPage() {
         </P>
 
         <div className="mt-16 pt-8 text-xs" style={{ borderTop: `1px solid ${C.border}`, color: C.muted }}>
-          © {new Date().getFullYear()} FieldBuilt AI. All rights reserved.
+          © {new Date().getFullYear()} FieldBuilt AI. All rights reserved. FieldBuilt AI is a trade name of Yehonatan Cohen, Osek Murshe (sole proprietor) 213419740, 13 HaBen HaRishon St, Rishon LeZion 7524065, Israel.
         </div>
       </div>
     </div>
