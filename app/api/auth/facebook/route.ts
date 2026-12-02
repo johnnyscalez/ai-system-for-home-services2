@@ -5,7 +5,9 @@ import { adsReadRequestable, parseFbReturnTarget } from "@/lib/meta-ads"
 export async function GET(req: NextRequest) {
   const supabase = await createServerSupabaseClient()
   const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.redirect(new URL("/login", req.url))
+  // Behind the proxy req.url is an internal address (localhost:8080), so the
+  // login redirect is built from the public one.
+  if (!user) return NextResponse.redirect(new URL("/login", process.env.NEXT_PUBLIC_APP_URL || req.url))
 
   const appId = process.env.FACEBOOK_APP_ID
   if (!appId) return NextResponse.json({ error: "Facebook app not configured" }, { status: 500 })

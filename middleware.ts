@@ -1,7 +1,32 @@
 import { createServerClient } from "@supabase/ssr"
 import { NextResponse, type NextRequest } from "next/server"
 
+// One address for the whole site. Login cookies belong to the exact host they
+// were set on, so a person signed in on www.fieldbuiltai.com has no session on
+// fieldbuiltai.com. Facebook (and Google) always send people back to the
+// address in NEXT_PUBLIC_APP_URL, so a www login lost its session at that
+// return and the connect failed with "session_lost". Page loads on www now move
+// to the main address before anyone can sign in there. Only GET and HEAD move:
+// a webhook or form POST is answered where it lands.
+function canonicalHostRedirect(request: NextRequest): NextResponse | null {
+  if (request.method !== "GET" && request.method !== "HEAD") return null
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL
+  if (!appUrl) return null
+  let canonical: URL
+  try { canonical = new URL(appUrl) } catch { return null }
+  const host = (request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? "")
+    .split(",")[0].trim().toLowerCase()
+  if (host !== `www.${canonical.host}`) return null
+  return NextResponse.redirect(
+    `${canonical.origin}${request.nextUrl.pathname}${request.nextUrl.search}`,
+    307,
+  )
+}
+
 export async function middleware(request: NextRequest) {
+  const toCanonical = canonicalHostRedirect(request)
+  if (toCanonical) return toCanonical
+
   if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
     return NextResponse.next()
   }
