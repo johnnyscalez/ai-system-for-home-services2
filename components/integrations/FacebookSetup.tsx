@@ -354,6 +354,11 @@ export function FacebookSetup({ pages, adAccounts: initialAdAccounts, adAccounts
                 {adAccounts.length === 0 && adError && (
                   <Notice tone="warn">
                     <p>{adError}</p>
+                    {/* The notice tells people to sign in again, so the way to do it sits right here.
+                        "Check for ad accounts again" only re-reads with the login already stored. */}
+                    <a href={reconnectUrl} className="inline-flex items-center gap-1.5 font-semibold underline underline-offset-2">
+                      <RefreshCw className="h-3.5 w-3.5" /> Sign in to Facebook again
+                    </a>
                     <p>You can skip this step. Leads still sync; ad spend shows up once the ad account is added.</p>
                   </Notice>
                 )}
