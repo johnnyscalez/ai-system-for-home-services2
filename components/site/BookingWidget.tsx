@@ -235,14 +235,19 @@ function BackLink({ onClick, children }: { onClick: () => void; children: React.
 }
 
 // ── the widget ───────────────────────────────────────────────────────────────
-export function BookingWidget() {
-  const [step, setStep] = useState<Step>("qualify")
+// Prefilled mode (the /optin page, 2026-12-06): the page has already asked the
+// questions and taken name, mobile and email, so the widget opens on the times
+// and books with one tap. `revenue` must be one of the /api/book options.
+export type BookingPrefill = { revenue: string; company: string; firstName: string; phone: string; email: string }
+
+export function BookingWidget({ prefill }: { prefill?: BookingPrefill } = {}) {
+  const [step, setStep] = useState<Step>(prefill ? "time" : "qualify")
 
   // step 1
-  const [revenue, setRevenue] = useState<string>("")
+  const [revenue, setRevenue] = useState<string>(prefill?.revenue ?? "")
   const [website, setWebsite] = useState("")
-  const [noWebsite, setNoWebsite] = useState(false)
-  const [company, setCompany] = useState("")
+  const [noWebsite, setNoWebsite] = useState(!!prefill)
+  const [company, setCompany] = useState(prefill?.company ?? "")
 
   // step 2
   const [tz, setTz] = useState("America/New_York")
@@ -254,9 +259,9 @@ export function BookingWidget() {
   const [slotNotice, setSlotNotice] = useState("")
 
   // step 3
-  const [firstName, setFirstName] = useState("")
-  const [phone, setPhone] = useState("")
-  const [email, setEmail] = useState("")
+  const [firstName, setFirstName] = useState(prefill?.firstName ?? "")
+  const [phone, setPhone] = useState(prefill?.phone ?? "")
+  const [email, setEmail] = useState(prefill?.email ?? "")
   const [trap, setTrap] = useState("")
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState("")
@@ -334,8 +339,12 @@ export function BookingWidget() {
     go("time")
   }
 
-  const submit = async (e: React.FormEvent) => {
+  const submit = (e: React.FormEvent) => {
     e.preventDefault()
+    book()
+  }
+
+  const book = async () => {
     if (submitting) return
     setSubmitting(true)
     setError("")
@@ -391,7 +400,7 @@ export function BookingWidget() {
 
   return (
     <div ref={rootRef} className="px-5 py-6 text-left sm:px-9 sm:py-8" style={{ color: T.ink }}>
-      {step !== "done" && step !== "nofit" && (
+      {!prefill && step !== "done" && step !== "nofit" && (
         <div className="mb-7 flex items-center justify-between gap-3">
           <StepDots step={step} />
         </div>
@@ -639,15 +648,29 @@ export function BookingWidget() {
               </>
             )}
 
+            {prefill && error && (
+              <p className="mt-5 rounded-xl px-4 py-3 text-[14px] font-semibold" style={{ background: T.amberS, color: T.amber }} role="alert">
+                {error}
+              </p>
+            )}
+
             <div className="mt-7">
-              <PrimaryButton disabled={!slot} onClick={() => { track("quiz_step", { step: 3, step_key: "cal_time_picked", value: slot }); go("details") }}>
-                Continue
-                <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
-              </PrimaryButton>
+              {prefill ? (
+                <PrimaryButton loading={submitting} disabled={!slot} onClick={() => { track("quiz_step", { step: 3, step_key: "cal_time_picked", value: slot }); book() }}>
+                  {submitting ? "Booking…" : "Book my walkthrough"}
+                </PrimaryButton>
+              ) : (
+                <PrimaryButton disabled={!slot} onClick={() => { track("quiz_step", { step: 3, step_key: "cal_time_picked", value: slot }); go("details") }}>
+                  Continue
+                  <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+                </PrimaryButton>
+              )}
             </div>
-            <div className="mt-4 text-center">
-              <BackLink onClick={() => go("website")}>Back</BackLink>
-            </div>
+            {!prefill && (
+              <div className="mt-4 text-center">
+                <BackLink onClick={() => go("website")}>Back</BackLink>
+              </div>
+            )}
           </motion.div>
         )}
 

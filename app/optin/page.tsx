@@ -29,7 +29,7 @@ import { useState, useSyncExternalStore } from "react"
 import Link from "next/link"
 import { motion, AnimatePresence } from "framer-motion"
 import { ArrowLeft, ArrowRight, Check, X } from "lucide-react"
-import { GhlBookingWidget } from "@/components/landing/shared"
+import { BookingWidget, type BookingPrefill } from "@/components/site/BookingWidget"
 import { Parquet, T } from "@/components/site/live"
 import { Accent, Eyebrow, H2, Logo, Reveal } from "@/components/site/ui"
 import { track } from "@/components/site/Tracker"
@@ -62,17 +62,34 @@ const REVENUE: Choice[] = [
   { value: "3m+",          label: "$3M+" },
 ]
 
+const COMPANY_TYPE: Choice[] = [
+  { value: "showroom",     label: "Flooring showroom" },
+  { value: "shop-at-home", label: "Shop at home company" },
+  { value: "contractor",   label: "Contractor" },
+]
+
 type Answers = {
   teamSize: string
   revenue: string
+  companyType: string
 }
 
-const EMPTY: Answers = { teamSize: "", revenue: "" }
+const EMPTY: Answers = { teamSize: "", revenue: "", companyType: "" }
+
+// The opt-in revenue answers, in the buckets the booking calendar's GHL
+// revenue field uses (lib/book-widget.ts REVENUE_OPTIONS).
+const REVENUE_FOR_BOOKING: Record<string, string> = {
+  "250k-500k": "$201K-$500K",
+  "500k-1m": "$500K-$1M",
+  "1m-3m": "$1M+",
+  "3m+": "$1M+",
+}
 
 const QUESTIONS: { key: keyof Answers; title: string; note?: string; choices: Choice[] }[] = [
   { key: "teamSize", title: "What's your team size?", choices: TEAM_SIZE },
   { key: "revenue",  title: "What's your annual revenue?",
     note: "So we can tailor the demo to your level.", choices: REVENUE },
+  { key: "companyType", title: "What best describes your company?", choices: COMPANY_TYPE },
 ]
 
 const STEP_COUNT = QUESTIONS.length
@@ -83,7 +100,7 @@ function disqualifies(key: keyof Answers, value: string): boolean {
 }
 
 function isQualified(a: Answers): boolean {
-  return a.teamSize !== "" && a.revenue !== "" &&
+  return a.teamSize !== "" && a.revenue !== "" && a.companyType !== "" &&
     !disqualifies("teamSize", a.teamSize) && !disqualifies("revenue", a.revenue)
 }
 
@@ -151,18 +168,19 @@ export default function OptinPage() {
           business.trim(),
           `team size: ${a.teamSize}`,
           `revenue: ${a.revenue}`,
+          `company type: ${a.companyType}`,
         ].join(" | "),
       }),
     }).catch(() => {})
 
     track("quiz_submit", {
       value: qualified ? "qualified" : "unqualified",
-      meta: { team_size: a.teamSize, revenue: a.revenue },
+      meta: { team_size: a.teamSize, revenue: a.revenue, company_type: a.companyType },
     })
 
     if (qualified && typeof window !== "undefined" && typeof window.fbq === "function") {
       window.fbq("track", "Lead", { content_name: "optin-quiz" })
-      window.fbq("trackCustom", "QualifiedLead", { team_size: a.teamSize, revenue: a.revenue, source: "optin-quiz" })
+      window.fbq("trackCustom", "QualifiedLead", { team_size: a.teamSize, revenue: a.revenue, company_type: a.companyType, source: "optin-quiz" })
     }
 
     setResult(qualified ? "qualified" : "noqual")
@@ -222,7 +240,13 @@ export default function OptinPage() {
                 onSubmit={submit}
               />
             ) : (
-              <ResultCard result={result} />
+              <ResultCard result={result} prefill={{
+                revenue: REVENUE_FOR_BOOKING[a.revenue] ?? "$201K-$500K",
+                company: business.trim(),
+                firstName: fullName.trim().split(/\s+/)[0] ?? fullName.trim(),
+                phone,
+                email: email.trim(),
+              }} />
             )}
 
             <p className="mx-auto mt-6 max-w-[460px] text-center text-[13px] leading-relaxed" style={{ color: T.muted }}>
@@ -404,7 +428,7 @@ function Options({ choices, selected, onPick }: { choices: Choice[]; selected: s
 }
 
 // ── after submit ────────────────────────────────────────────────────────────
-function ResultCard({ result }: { result: "qualified" | "noqual" }) {
+function ResultCard({ result, prefill }: { result: "qualified" | "noqual"; prefill: BookingPrefill }) {
   if (result === "noqual") {
     return (
       <motion.div initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5 }}
@@ -429,10 +453,10 @@ function ResultCard({ result }: { result: "qualified" | "noqual" }) {
                 style={{ borderColor: T.orange, boxShadow: "0 30px 80px -40px rgba(249,115,22,0.45)" }}>
       <h3 className="text-center font-heading text-[clamp(22px,3vw,31px)] font-extrabold leading-[1.1] tracking-[-0.02em]"
           style={{ color: T.ink, textWrap: "balance" }}>
-        Your metro is open. <Accent>Pick a time for your 20-minute call.</Accent>
+        Your metro is <Accent>open.</Accent>
       </h3>
       <div className="mt-6 overflow-hidden rounded-[20px]">
-        <GhlBookingWidget />
+        <BookingWidget prefill={prefill} />
       </div>
     </motion.div>
   )
