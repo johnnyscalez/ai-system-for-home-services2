@@ -75,7 +75,7 @@ export type FunnelConfig = {
   }
   trust: string[]
   /** The client's own public rating. null = no stars anywhere on the page. */
-  rating: { score: string; count: number; source: string; allFiveStar: boolean } | null
+  rating: { score: string; count: number; source: string; allFiveStar: boolean; url: string | null } | null
 
   quiz: {
     steps: QuizStep[]
@@ -108,10 +108,11 @@ export type FunnelConfig = {
     brands: string[]
     photos: { src: string; alt: string; caption: string; w: number; h: number }[]
   } | null
-  next: {
-    title: string
-    exampleLabel: string
-    exampleText: string
+  /** The steps after the homeowner submits. Shown ONLY on the thank-you page,
+      never on the landing page: before the opt-in, "here is our process" is
+      noise that slows the homeowner down (Jonathan, Dec 6, 2026). This applies
+      to every client funnel. */
+  afterOptIn: {
     steps: { title: string; body: string }[]
   }
   comparison: {
@@ -126,6 +127,9 @@ export type FunnelConfig = {
   /** The client's own reviews, quoted word for word. null = section hidden. */
   reviews: {
     title: string
+    /** How many reviews go in the Google band right under the quiz. The rest
+        fill the reviews section lower down, so none is shown twice. */
+    bandCount: number
     items: { quote: string; name: string; date: string; tag: string | null }[]
   } | null
   owner: {

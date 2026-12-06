@@ -5,7 +5,7 @@ import Image from "next/image"
 import type { FunnelConfig } from "@/lib/funnels"
 import { erode } from "@/app/f/fonts"
 import { PlankFloor } from "./PlankFloor"
-import { Stars } from "./FunnelPage"
+import { GoogleG, Stars } from "./FunnelPage"
 import "./funnel.css"
 
 // Thank-you page (blueprint §5, whiteboard Part 4): the promise ("check your
@@ -89,7 +89,7 @@ export function ThanksView({ funnel: f }: { funnel: FunnelConfig }) {
           <p className="mx-auto mt-4 max-w-[460px] text-center text-[18px] leading-snug text-white/85">{f.thanks.body}</p>
 
           <ol className="mt-10 grid gap-5 rounded-[10px] bg-white/[0.06] p-5 sm:p-6">
-            {f.next.steps.map((s, i) => (
+            {f.afterOptIn.steps.map((s, i) => (
               <li key={s.title} className="grid grid-cols-[28px_1fr] gap-3">
                 <span className="funnel-display text-[22px] font-bold leading-none text-[var(--gold)]">{i + 1}</span>
                 <div>
@@ -125,7 +125,8 @@ export function ThanksView({ funnel: f }: { funnel: FunnelConfig }) {
             <div className="mt-10">
               {f.rating ? (
                 <p className="flex items-center gap-2 text-[15px] text-white/85">
-                  <Stars className="text-[var(--gold)]" />
+                  <GoogleG size={18} />
+                  <Stars className="text-[#FBBC04]" />
                   <span>
                     <span className="font-semibold text-white">{f.rating.score}</span> on {f.rating.source} · {f.rating.count} reviews
                   </span>

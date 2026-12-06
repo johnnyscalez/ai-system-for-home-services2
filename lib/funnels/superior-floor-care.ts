@@ -71,7 +71,7 @@ export const superiorFloorCare: FunnelConfig = {
     quizNote: "takes 30 seconds",
   },
   trust: ["30 years laying floors", "Licensed and insured", "Lifetime workmanship warranty"],
-  rating: { score: "5.0", count: 9, source: "Google", allFiveStar: true },
+  rating: { score: "5.0", count: 9, source: "Google", allFiveStar: true, url: "https://maps.app.goo.gl/wYaHd6zvuGwhLrSaA" },
 
   quiz: {
     formId: "superior-floor-care-estimator",
@@ -212,11 +212,7 @@ export const superiorFloorCare: FunnelConfig = {
       { src: `${IMG}/stain-samples.jpg`, alt: "Three stain colors tested side by side on a sanded hardwood floor", caption: "Refinishing: stain colors tested on the customer's own floor", w: 1050, h: 1400 },
     ],
   },
-  next: {
-    title: "What happens after you tap",
-    exampleLabel: "The first text looks like this",
-    exampleText:
-      "Hi Karen, it's Mia, Superior Floor Care's AI assistant. Thanks for the details: luxury vinyl in 2 bedrooms, about 600\u00a0sq\u00a0ft. Brian has Tuesday 10 to 11am or Thursday 3 to 6pm open for your free measure. Which works better?",
+  afterOptIn: {
     steps: [
       { title: "A text in under a minute", body: "Two real times for your measure. Pick one, done. No phone tag." },
       { title: "Brian comes to you", body: "About an hour. He measures, checks the subfloor and brings samples to see in your own light." },
@@ -254,7 +250,33 @@ export const superiorFloorCare: FunnelConfig = {
   },
   reviews: {
     title: "What Brian's customers say",
+    bandCount: 4,
     items: [
+      {
+        quote: "Brian is extremely knowledgeable and efficient. He takes pride in his work and will ensure your needs are met!",
+        name: "Jacey R.",
+        date: "December 2025",
+        tag: null,
+      },
+      {
+        quote: "They were great and made sure I was 100% satisfied with their work before they left. I would absolutely recommend them again",
+        name: "Jody M.",
+        date: "November 2026",
+        tag: null,
+      },
+      {
+        quote: "Brian and Superior Flooring did an excellent job installing both tiles and carpet in our basement.",
+        name: "Dan M.",
+        date: "May 2026",
+        tag: "Tile and carpet, basement",
+      },
+      {
+        quote:
+          "Thank you, Superior Floor Care, for refinishing my hard wood floors. They look better now than they did when I moved in! Simply gorgeous! Polite and professional team members. I highly recommend them and will use for any of my future needs.",
+        name: "Colleen F.",
+        date: "March 2026",
+        tag: "Hardwood refinishing",
+      },
       {
         quote:
           "We were looking to replace some of our wood flooring. We met with several flooring companies and the experience was let's say eye opening. Our cousin told us about Superior Floor Care, the owner Brian came out and the experience it was night and day. We got exactly what we wanted with the price that was within our budget. The installation went without any issues. We would highly recommend Superior Floor Care without hesitation.",
@@ -278,34 +300,9 @@ export const superiorFloorCare: FunnelConfig = {
       },
       {
         quote:
-          "Thank you, Superior Floor Care, for refinishing my hard wood floors. They look better now than they did when I moved in! Simply gorgeous! Polite and professional team members. I highly recommend them and will use for any of my future needs.",
-        name: "Colleen F.",
-        date: "March 2026",
-        tag: "Hardwood refinishing",
-      },
-      {
-        quote:
           "Superior Floor Care is truly top-notch. The floors he did for me look amazing, and I\u2019ve personally seen the beautiful work he\u2019s done for others as well. Everything was done on time, with great care and craftsmanship. He is friendly, honest, and very thorough, making sure every detail was right before finishing.",
         name: "Misti L.",
         date: "January 2026",
-        tag: null,
-      },
-      {
-        quote: "Brian and Superior Flooring did an excellent job installing both tiles and carpet in our basement.",
-        name: "Dan M.",
-        date: "May 2026",
-        tag: "Tile and carpet, basement",
-      },
-      {
-        quote: "They were great and made sure I was 100% satisfied with their work before they left. I would absolutely recommend them again",
-        name: "Jody M.",
-        date: "November 2026",
-        tag: null,
-      },
-      {
-        quote: "Brian is extremely knowledgeable and efficient. He takes pride in his work and will ensure your needs are met!",
-        name: "Jacey R.",
-        date: "December 2025",
         tag: null,
       },
     ],

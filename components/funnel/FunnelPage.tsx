@@ -8,12 +8,16 @@ import "./funnel.css"
 
 // Section order follows the flooring playbook's funnel blueprint §3 and the
 // whiteboard's 13 page blocks: offer headline + quiz + trust above the fold,
-// then before/afters and real jobs, what happens next, the showroom that comes
+// then the Google rating band, before/afters and real jobs, the showroom that comes
 // to you, the store comparison, what's included, financing, reviews, the owner
 // and the FAQ, with the quiz button repeated every two or three sections.
 // Each block answers one of the homeowner's four fears (price, hassle,
 // distrust, putting it off). Blocks whose facts the client hasn't given us
 // (rating, financing, reviews, before/afters) don't render.
+//
+// Never on this page: a "what happens after you tap" / "how it works" block.
+// The next steps belong on the thank-you page, after the opt-in (Jonathan,
+// Dec 6, 2026). They live in config.afterOptIn and only ThanksView reads them.
 
 export function FunnelPage({ funnel, serviceZips }: { funnel: FunnelConfig; serviceZips: string[] }) {
   const f = funnel
@@ -50,15 +54,7 @@ export function FunnelPage({ funnel, serviceZips }: { funnel: FunnelConfig; serv
           <div className="mt-5 sm:mt-7">
             <EstimatorQuiz funnel={f} serviceZips={serviceZips} />
           </div>
-          {f.rating ? (
-            <p className="mt-4 flex items-center justify-center gap-2 text-[14px] text-white/90 sm:text-[15px]">
-              <Stars className="text-[var(--gold)]" />
-              <span>
-                <span className="font-semibold text-white">{f.rating.score}</span> on {f.rating.source} · {f.rating.count} reviews
-              </span>
-            </p>
-          ) : null}
-          <ul className="mt-3 flex flex-wrap justify-center gap-x-5 gap-y-2 text-[13px] leading-snug text-white/85 sm:gap-x-7 sm:text-[14px]">
+          <ul className="mt-5 flex flex-wrap justify-center gap-x-5 gap-y-2 text-[13px] leading-snug text-white/85 sm:gap-x-7 sm:text-[14px]">
             {f.trust.map((t) => (
               <li key={t} className="flex items-start gap-2 whitespace-nowrap">
                 <BoardMark className="mt-[4px] shrink-0 text-[var(--gold)]" />
@@ -71,9 +67,12 @@ export function FunnelPage({ funnel, serviceZips }: { funnel: FunnelConfig; serv
       </header>
 
       <main>
+        {/* ── Google rating band, right under the quiz ──────────────── */}
+        {f.rating ? <ReviewBand funnel={f} /> : null}
+
         {/* ── Before and after ──────────────────────────────────────── */}
         {f.beforeAfter ? (
-          <section className="mx-auto max-w-[1120px] px-4 pt-16 sm:px-6 sm:pt-24">
+          <section className="mx-auto max-w-[1120px] px-4 pt-14 sm:px-6 sm:pt-20">
             <h2 className={H2}>{f.beforeAfter.title}</h2>
             <p className="mt-2 max-w-[560px] text-[17px] leading-relaxed text-[var(--ink-2)]">{f.beforeAfter.intro}</p>
             <div className="mt-6 grid gap-5 sm:flex sm:gap-5">
@@ -106,29 +105,6 @@ export function FunnelPage({ funnel, serviceZips }: { funnel: FunnelConfig; serv
             <QuizButton label={f.closing.button} />
           </section>
         ) : null}
-
-        {/* ── What happens next ─────────────────────────────────────── */}
-        <section className="mx-auto max-w-[1120px] px-4 pt-16 sm:px-6 sm:pt-24">
-          <h2 className={H2}>{f.next.title}</h2>
-          <div className="mt-7 grid gap-8 lg:grid-cols-[minmax(0,420px)_1fr] lg:gap-14">
-            <div className="rounded-[10px] bg-[var(--oak-tint)] p-5 sm:p-6">
-              <p className="text-[13px] font-semibold text-[var(--ink-2)]">{f.next.exampleLabel}</p>
-              <p className="mt-1 text-[13px] text-[var(--ink-2)]">{f.businessName}</p>
-              <p className="mt-3 max-w-[340px] rounded-[16px] rounded-bl-[4px] bg-white px-4 py-3 text-[16px] leading-snug shadow-[0_1px_2px_rgba(36,24,17,0.12)]">
-                {f.next.exampleText}
-              </p>
-            </div>
-            <ol className="grid content-start gap-7 sm:grid-cols-3 sm:gap-6">
-              {f.next.steps.map((s, i) => (
-                <li key={s.title}>
-                  <StepBoards count={i + 1} />
-                  <h3 className="funnel-display mt-3 text-[21px] font-bold leading-snug">{s.title}</h3>
-                  <p className="mt-1.5 text-[16px] leading-relaxed text-[var(--ink-2)]">{s.body}</p>
-                </li>
-              ))}
-            </ol>
-          </div>
-        </section>
 
         {/* ── The showroom comes to you ─────────────────────────────── */}
         {f.samples ? (
@@ -235,19 +211,8 @@ export function FunnelPage({ funnel, serviceZips }: { funnel: FunnelConfig; serv
         {f.reviews ? (
           <section className="mx-auto max-w-[1120px] px-4 pt-16 sm:px-6 sm:pt-24">
             <h2 className={H2}>{f.reviews.title}</h2>
-            {f.rating ? (
-              <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1">
-                <span className="funnel-display text-[44px] font-bold leading-none">{f.rating.score}</span>
-                <div>
-                  <Stars className="text-[var(--ochre)]" large />
-                  <p className="mt-1 text-[15px] text-[var(--ink-2)]">
-                    {f.rating.count} {f.rating.source} reviews{f.rating.allFiveStar ? ", every one 5 stars" : ""}
-                  </p>
-                </div>
-              </div>
-            ) : null}
             <div className="-mx-4 mt-7 flex snap-x snap-mandatory items-start gap-3 overflow-x-auto px-4 pb-2 sm:mx-0 sm:block sm:columns-2 sm:gap-5 sm:overflow-visible sm:px-0 lg:columns-3">
-              {f.reviews.items.map((r) => (
+              {f.reviews.items.slice(f.rating ? f.reviews.bandCount : 0).map((r) => (
                 <figure
                   key={r.name + r.date}
                   className="w-[84%] shrink-0 snap-start break-inside-avoid rounded-[10px] bg-[var(--oak-tint)] p-5 sm:mb-5 sm:w-auto sm:p-6"
@@ -256,6 +221,7 @@ export function FunnelPage({ funnel, serviceZips }: { funnel: FunnelConfig; serv
                   <blockquote className="mt-3 text-[16px] leading-relaxed">{r.quote}</blockquote>
                   <figcaption className="mt-4 text-[14px] text-[var(--ink-2)]">
                     <span className="block text-[15px] font-semibold text-[var(--ink)]">{r.name}</span>
+                    {f.rating ? <GoogleG className="mr-1.5 inline-block align-[-2px]" size={13} /> : null}
                     {f.rating ? `${f.rating.source} review · ` : ""}
                     {r.date}
                     {r.tag ? <span className="block">{r.tag}</span> : null}
@@ -368,6 +334,68 @@ function QuizButton({ label, tight = false }: { label: string; tight?: boolean }
       {label}
       <UpRight />
     </a>
+  )
+}
+
+// The rating band (whiteboard block 4 "trust strip touching the quiz" and block
+// 10 "reviews"): the Google rating big and clean, then real 5-star reviews,
+// word for word, with a link to every review on Google.
+function ReviewBand({ funnel: f }: { funnel: FunnelConfig }) {
+  const r = f.rating!
+  const band = f.reviews ? f.reviews.items.slice(0, f.reviews.bandCount) : []
+  return (
+    <section aria-label={`${r.score} stars on ${r.source}`} className="border-b border-[var(--chalk)] bg-[var(--oak-tint)]">
+      <div className="mx-auto max-w-[1120px] px-4 pb-10 pt-9 sm:px-6 sm:pb-12 sm:pt-11">
+        <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-3 text-center sm:justify-start sm:text-left">
+          <div className="flex items-center gap-3 rounded-[12px] bg-white px-4 py-3 shadow-[0_1px_3px_rgba(36,24,17,0.12)]">
+            <GoogleG size={30} />
+            <div className="text-left">
+              <div className="flex items-center gap-2">
+                <span className="text-[24px] font-bold leading-none">{r.score}</span>
+                <Stars className="text-[#FBBC04]" large />
+              </div>
+              <p className="mt-1 text-[13px] text-[var(--ink-2)]">
+                {r.count} {r.source} reviews{r.allFiveStar ? " · all 5 stars" : ""}
+              </p>
+            </div>
+          </div>
+          {r.url ? (
+            <a href={r.url} target="_blank" rel="noopener" className="text-[15px] font-semibold underline decoration-[var(--chalk)] underline-offset-4 hover:decoration-[var(--ink)]">
+              Read them all on Google
+            </a>
+          ) : null}
+        </div>
+
+        {band.length ? (
+          <div className="-mx-4 mt-6 flex snap-x snap-mandatory items-start gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:grid sm:items-stretch sm:grid-cols-2 sm:gap-4 sm:overflow-visible sm:px-0 lg:grid-cols-4">
+            {band.map((rv) => (
+              <figure key={rv.name + rv.date} className="flex w-[78%] shrink-0 snap-start flex-col rounded-[10px] bg-white p-5 shadow-[0_1px_3px_rgba(36,24,17,0.1)] sm:w-auto">
+                <div className="flex items-center justify-between">
+                  <Stars className="text-[#FBBC04]" />
+                  <GoogleG size={16} />
+                </div>
+                <blockquote className="mt-3 flex-1 text-[15px] leading-relaxed">&ldquo;{rv.quote}&rdquo;</blockquote>
+                <figcaption className="mt-4 text-[13px] text-[var(--ink-2)]">
+                  <span className="font-semibold text-[var(--ink)]">{rv.name}</span> · {rv.date}
+                </figcaption>
+              </figure>
+            ))}
+          </div>
+        ) : null}
+      </div>
+    </section>
+  )
+}
+
+// Google's "G", in its own four colors, marking reviews that come from Google.
+export function GoogleG({ size = 20, className = "" }: { size?: number; className?: string }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 48 48" aria-label="Google" role="img" className={className}>
+      <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+      <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+      <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+      <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+    </svg>
   )
 }
 
