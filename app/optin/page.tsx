@@ -451,9 +451,13 @@ function ResultCard({ result, prefill }: { result: "qualified" | "noqual"; prefi
                 data-track-view="calendar"
                 className="rounded-[26px] border bg-white p-4 sm:p-8"
                 style={{ borderColor: T.orange, boxShadow: "0 30px 80px -40px rgba(249,115,22,0.45)" }}>
-      <h3 className="text-center font-heading text-[clamp(22px,3vw,31px)] font-extrabold leading-[1.1] tracking-[-0.02em]"
+      <p className="text-center font-heading text-[14px] font-extrabold uppercase tracking-[0.06em] sm:text-[15px]"
+         style={{ color: T.orangeD }}>
+        We sent you a text <span className="normal-case">(check it out now)</span>
+      </p>
+      <h3 className="mt-3 text-center font-heading text-[clamp(22px,3vw,31px)] font-extrabold leading-[1.1] tracking-[-0.02em]"
           style={{ color: T.ink, textWrap: "balance" }}>
-        Your metro is <Accent>open.</Accent>
+        Pick a Time To See How To Get <Accent>10+ Measures Booked</Accent> In The Next 30 Days
       </h3>
       <div className="mt-6 overflow-hidden rounded-[20px]">
         <BookingWidget prefill={prefill} />

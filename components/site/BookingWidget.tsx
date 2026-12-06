@@ -521,11 +521,13 @@ export function BookingWidget({ prefill }: { prefill?: BookingPrefill } = {}) {
         {/* ── 2. pick a time ── */}
         {step === "time" && (
           <motion.div key="time" {...fade}>
-            <div className="flex flex-wrap items-end justify-between gap-3">
-              <h3 className="font-heading text-[19px] font-extrabold tracking-[-0.01em] sm:text-[21px]">Pick a time for your walkthrough</h3>
-            </div>
+            {!prefill && (
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <h3 className="font-heading text-[19px] font-extrabold tracking-[-0.01em] sm:text-[21px]">Pick a time for your walkthrough</h3>
+              </div>
+            )}
 
-            <label className="mt-2 inline-flex max-w-full items-center gap-1.5 text-[13.5px]" style={{ color: T.body }}>
+            <label className={`${prefill ? "" : "mt-2 "}inline-flex max-w-full items-center gap-1.5 text-[13.5px]`} style={{ color: T.body }}>
               <Globe className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span className="shrink-0">Times shown in</span>
               <span className="relative inline-flex min-w-0 items-center">
