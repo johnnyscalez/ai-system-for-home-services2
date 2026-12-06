@@ -1,0 +1,101 @@
+import { NextRequest, NextResponse } from "next/server"
+import { createServiceRoleClient } from "@/lib/supabase-server"
+import { getFunnel } from "@/lib/funnels"
+
+// Submit endpoint for the client estimator funnels at /f/<slug>.
+//
+// The page never sees the client's webhook secret. This route looks it up on the
+// server and hands the lead to /api/webhooks/lead, the one path every form uses,
+// so the lead is created, the owner is alerted and the assistant texts within
+// seconds exactly as for any other source.
+//
+// Only the quiz's own fields pass through: a browser can't add arbitrary keys to
+// the lead record or switch the company.
+
+const ALLOWED_UTM = ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "fbclid"]
+
+function clean(v: unknown, max = 200): string {
+  return typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : ""
+}
+
+export async function POST(req: NextRequest, { params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params
+  const funnel = getFunnel(slug)
+  if (!funnel) return NextResponse.json({ error: "Not found" }, { status: 404 })
+
+  let body: Record<string, unknown>
+  try {
+    body = await req.json()
+  } catch {
+    return NextResponse.json({ error: "Bad request" }, { status: 400 })
+  }
+
+  // Honeypot: a field people never see. Bots fill it; answer as if it worked.
+  if (clean(body.company_website)) return NextResponse.json({ ok: true })
+
+  const firstName = clean(body.first_name, 60)
+  const digits = clean(body.phone, 30).replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "")
+  const email = clean(body.email, 120)
+  if (!firstName) return NextResponse.json({ error: "Please add your first name." }, { status: 400 })
+  if (digits.length !== 10) return NextResponse.json({ error: "Please enter a 10-digit mobile number." }, { status: 400 })
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return NextResponse.json({ error: "That email doesn't look right. Leave it empty if you prefer." }, { status: 400 })
+  }
+  if (body.consent !== true) return NextResponse.json({ error: "Consent is required." }, { status: 400 })
+
+  const answers = (body.answers && typeof body.answers === "object" ? body.answers : {}) as Record<string, unknown>
+  const payload: Record<string, unknown> = {
+    first_name: firstName,
+    phone: `+1${digits}`,
+    source: "landing_page",
+    form_id: funnel.quiz.formId,
+  }
+  if (email) payload.email = email
+
+  const summary: string[] = []
+  for (const step of funnel.quiz.steps) {
+    const raw = answers[step.field]
+    const value = Array.isArray(raw) ? raw.map((x) => clean(x, 60)).filter(Boolean).join(", ") : clean(raw, 120)
+    if (!value) continue
+    payload[step.field] = value
+    if (step.kind !== "zip") summary.push(value)
+  }
+  if (summary.length) payload.notes = `Estimator quiz: ${summary.join(" · ")}`
+
+  // Proof of the consent the person gave, stored with the lead.
+  payload.sms_consent = `${funnel.quiz.contact.consent} (agreed ${new Date().toISOString()} on /f/${funnel.slug})`
+
+  const utm = (body.utm && typeof body.utm === "object" ? body.utm : {}) as Record<string, unknown>
+  for (const k of ALLOWED_UTM) {
+    const v = clean(utm[k], 200)
+    if (v) payload[k] = v
+  }
+
+  const db = createServiceRoleClient()
+  const { data: company } = await db
+    .from("companies").select("webhook_secret").eq("id", funnel.companyId).maybeSingle()
+  if (!company?.webhook_secret) {
+    console.error(`[funnel ${slug}] company or webhook secret missing`)
+    return NextResponse.json({ error: "Something went wrong on our side." }, { status: 500 })
+  }
+
+  const target = new URL("/api/webhooks/lead", req.nextUrl.origin)
+  // ?dry_run=1 maps the lead without creating it or texting anyone (for testing).
+  if (req.nextUrl.searchParams.get("dry_run") === "1") target.searchParams.set("dry_run", "1")
+
+  const res = await fetch(target, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-webhook-secret": company.webhook_secret as string },
+    body: JSON.stringify(payload),
+    cache: "no-store",
+  }).catch((e) => {
+    console.error(`[funnel ${slug}] lead webhook unreachable`, e)
+    return null
+  })
+  const out = res ? await res.json().catch(() => ({})) : {}
+  if (!res || !res.ok) {
+    console.error(`[funnel ${slug}] lead webhook failed`, res?.status, out)
+    return NextResponse.json({ error: "Something went wrong on our side." }, { status: 502 })
+  }
+  return NextResponse.json({ ok: true, ...(target.searchParams.has("dry_run") ? { dry_run: out } : {}) })
+}

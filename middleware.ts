@@ -68,6 +68,9 @@ export async function middleware(request: NextRequest) {
     path === "/optin" ||
     path === "/privacy" ||
     path === "/terms" ||
+    // Client homeowner funnels and their submit endpoint
+    path.startsWith("/f/") ||
+    path.startsWith("/api/funnel/") ||
     // Per-client SMS privacy and terms pages (carriers read these during A2P review)
     path.startsWith("/legal/") ||
     path === "/api/health" ||

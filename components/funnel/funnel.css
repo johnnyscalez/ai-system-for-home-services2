@@ -1,0 +1,99 @@
+/* Client estimator funnels (/f/<slug>). Scoped under .funnel-root so nothing
+   leaks into the FieldBuilt site or the dashboard. */
+
+/* In a layer so Tailwind utilities on the same element (a walnut page,
+   white text) win over these defaults. */
+@layer components {
+  .funnel-root {
+    --walnut: #1f150e;
+    --walnut-2: #2a1c13;
+    --ink: #241811;
+    --ink-2: #5b4a3e;
+    --gold: #e2c08a;
+    --ochre: #8a5a1e;
+    --chalk: rgba(36, 24, 17, 0.12);
+    --oak-tint: #f6efe6;
+    color: var(--ink);
+    background: #ffffff;
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+}
+
+.funnel-display {
+  font-family: var(--font-funnel-display), Georgia, serif;
+  letter-spacing: -0.005em;
+}
+
+/* Fine grain on the walnut surfaces only, sitting under the content. */
+.funnel-grain {
+  position: relative;
+  isolation: isolate;
+}
+.funnel-grain::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0.09;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1  0 0 0 0 0.9  0 0 0 0 0.8  0 0 0 0.9 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* A laid board: wood tone + faint grain streaks, sliding in from the left. */
+.funnel-plank {
+  background-image: repeating-linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0) 0 9px,
+    rgba(255, 255, 255, 0.09) 9px 10px,
+    rgba(0, 0, 0, 0) 10px 23px,
+    rgba(0, 0, 0, 0.08) 23px 24px
+  );
+  transition: transform 420ms cubic-bezier(0.22, 0.8, 0.24, 1);
+}
+
+/* Quiz steps arrive with a short slide. Transform only: the step is visible
+   from its first frame even if the animation never runs. */
+@keyframes funnel-step-in {
+  from { transform: translateX(14px); }
+  to { transform: none; }
+}
+.funnel-step {
+  animation: funnel-step-in 260ms cubic-bezier(0.22, 0.8, 0.24, 1);
+}
+
+.funnel-option {
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+.funnel-option:hover { background-color: var(--oak-tint); border-color: rgba(36, 24, 17, 0.32); }
+.funnel-option[aria-pressed="true"],
+.funnel-option[aria-checked="true"] {
+  background-color: var(--ink);
+  border-color: var(--ink);
+  color: #fff;
+}
+.funnel-option[aria-pressed="true"] .funnel-hint,
+.funnel-option[aria-checked="true"] .funnel-hint { color: var(--gold); }
+
+.funnel-cta {
+  transition: background-color 140ms ease, color 140ms ease;
+}
+.funnel-cta .funnel-cta-mark { transition: transform 180ms cubic-bezier(0.22, 0.8, 0.24, 1); }
+.funnel-cta:hover .funnel-cta-mark { transform: translate(2px, -2px); }
+
+.funnel-root :focus-visible {
+  outline: 2px solid var(--ochre);
+  outline-offset: 2px;
+}
+.funnel-dark :focus-visible { outline-color: var(--gold); }
+
+.funnel-faq summary { list-style: none; cursor: pointer; }
+.funnel-faq summary::-webkit-details-marker { display: none; }
+.funnel-faq .funnel-faq-mark { transition: transform 200ms ease; }
+.funnel-faq[open] .funnel-faq-mark { transform: rotate(45deg); }
+
+#quiz { scroll-margin-top: 16px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .funnel-plank, .funnel-step, .funnel-cta-mark, .funnel-faq-mark { transition: none !important; animation: none !important; }
+}
