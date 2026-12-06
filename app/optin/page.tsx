@@ -316,7 +316,7 @@ function QuizCard(p: {
                          placeholder="Full name" required autoComplete="name"
                          className={field} style={{ borderColor: T.line, color: T.ink }} />
                   <input value={p.business} onChange={(e) => p.setBusiness(e.target.value)}
-                         placeholder="Business name" required autoComplete="organization"
+                         placeholder="Company name for the demo" required autoComplete="organization"
                          className={field} style={{ borderColor: T.line, color: T.ink }} />
                   <input value={p.phone} onChange={(e) => p.setPhone(e.target.value)} type="tel"
                          placeholder="Mobile phone" required autoComplete="tel"
