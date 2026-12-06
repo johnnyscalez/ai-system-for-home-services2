@@ -2,9 +2,8 @@
 
 // ─── OPT-IN PAGE — /optin ────────────────────────────────────────────────────
 // Destination for ad and content traffic. Structure and copy set by Jonathan
-// (2026-11-11): call-out bar → headline → the two-question qualifier itself →
-// video → how it works → guarantee → comparison → who it is not for →
-// founder → Founding Five → FAQ → final CTA → footer. The qualifier sits in
+// (2026-11-11, trimmed 2026-12-06): call-out line → headline → the qualifier
+// itself → who it is not for → final CTA → footer. The qualifier sits in
 // the hero rather than behind a button, so the first screen is the form.
 //
 // Offer terms are the source of truth for every number on this page:
@@ -26,13 +25,13 @@
 // trains delivery on shops that fit.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { useEffect, useRef, useState } from "react"
+import { useState } from "react"
 import Link from "next/link"
 import { motion, AnimatePresence } from "framer-motion"
-import { ArrowLeft, ArrowRight, Check, Plus, X } from "lucide-react"
+import { ArrowLeft, ArrowRight, Check, X } from "lucide-react"
 import { GhlBookingWidget } from "@/components/landing/shared"
 import { Parquet, T } from "@/components/site/live"
-import { Accent, Eyebrow, H2, Logo, PlankMark, Reveal, VslPlayer } from "@/components/site/ui"
+import { Accent, Eyebrow, H2, Logo, Reveal } from "@/components/site/ui"
 import { track } from "@/components/site/Tracker"
 
 declare global {
@@ -41,8 +40,6 @@ declare global {
 
 // The mp4 in public/videos is 74 seconds. This one label drives the heading and
 // the player badge, so swapping in the longer cut means changing it once.
-const VIDEO_LENGTH = "5-minute"
-const VIDEO_BADGE = "5 min"
 
 // ── the two questions ───────────────────────────────────────────────────────
 type Choice = { value: string; label: string; hint?: string }
@@ -158,18 +155,10 @@ export default function OptinPage() {
         <div className="relative mx-auto max-w-[760px]">
           <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5 }}
                       className="flex justify-center">
-            <span className="inline-flex max-w-[540px] items-center gap-3.5 sm:max-w-none rounded-2xl border bg-white px-4 py-3 sm:rounded-full sm:py-2.5 sm:pl-2.5 sm:pr-6"
-                  style={{ borderColor: "rgba(249,115,22,0.3)",
-                           boxShadow: "0 18px 40px -22px rgba(249,115,22,0.75), 0 2px 8px -3px rgba(28,25,23,0.08)" }}>
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl p-2 sm:h-10 sm:w-10 sm:rounded-full sm:p-2.5"
-                    style={{ background: T.orange }}>
-                <PlankMark />
-              </span>
-              <span className="text-left text-[13.5px] font-semibold leading-snug sm:text-[15px]" style={{ color: T.ink }}>
-                For flooring showrooms and shop-at-home companies{" "}
-                <span style={{ color: T.orangeD }}>with their own install crews</span>.
-              </span>
-            </span>
+            <p className="text-center font-heading text-[13.5px] font-extrabold uppercase tracking-[0.08em] sm:text-[15px]"
+               style={{ color: T.ink }}>
+              For Flooring Firms &amp; Showrooms Owner
+            </p>
           </motion.div>
 
           <motion.h1 initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, delay: 0.08 }}
@@ -182,7 +171,7 @@ export default function OptinPage() {
           <motion.p initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, delay: 0.16 }}
                     className="mx-auto mt-5 max-w-[560px] text-center text-[clamp(15.5px,1.9vw,18px)] leading-relaxed sm:mt-6"
                     style={{ color: T.body, textWrap: "balance" }}>
-            Pay Per Appointment Model. If we don&rsquo;t get 10. you pay nothing.
+            Pay Per Appointment Model. If you don&rsquo;t get 10. you pay nothing.
           </motion.p>
 
           {/* ── 4. the qualifier, straight under the promise ── */}
@@ -212,23 +201,7 @@ export default function OptinPage() {
         </div>
       </section>
 
-      {/* ── 5. the video ── */}
-      <section className="border-y px-5 py-14 sm:px-8 sm:py-18" style={{ background: T.white, borderColor: T.line }}>
-        <div className="mx-auto max-w-[900px]">
-          <Reveal className="mb-7 text-center">
-            <H2 className="!text-[clamp(25px,3.4vw,38px)]">Watch this {VIDEO_LENGTH} video <Accent>before you book.</Accent></H2>
-          </Reveal>
-          <Reveal delay={0.05}><VslPlayer length={VIDEO_BADGE} /></Reveal>
-        </div>
-      </section>
-
-      <HowItWorks />
-      <GuaranteeBox />
-      <Comparison />
       <NotForYou />
-      <Founder />
-      <FoundingFive />
-      <Faq />
       <FinalCta />
 
       <footer className="border-t px-5 py-8 sm:px-8" style={{ background: T.white, borderColor: T.line }}>
@@ -277,8 +250,8 @@ function QuizCard(p: {
 
       <p className="mb-6 border-b pb-6 text-center font-heading text-[17px] font-extrabold leading-snug tracking-[-0.015em] sm:text-[20px]"
          style={{ color: T.ink, borderColor: T.line, textWrap: "balance" }}>
-        Fill the quiz and get a personalized demo of the system sent to you,{" "}
-        <span style={{ color: T.orangeD }}>tailored to your company</span>.
+        Fill the quiz &amp; get a personalized system demo sent to you{" "}
+        <span style={{ color: T.orangeD }}>NOW</span>.
       </p>
 
       <div className="flex items-center gap-4">
@@ -434,184 +407,6 @@ function ResultCard({ result }: { result: "qualified" | "noqual" }) {
   )
 }
 
-// ── 7. HOW IT WORKS ─────────────────────────────────────────────────────────
-const STEPS = [
-  { h: "We install it",           b: "Ads, homeowner page, back office and confirmations, in your name." },
-  { h: "Ads run in your account", b: "$1,800/month minimum, you own the account and every homeowner." },
-  { h: "We qualify and book",     b: "Homeowners answer qualifying questions, get booked on your calendar and get reminded the night before and the morning of." },
-  { h: "You measure and close",   b: "You only pay $125 for measures where the homeowner was there and your crew measured." },
-]
-
-function HowItWorks() {
-  return (
-    <section className="border-y px-5 py-14 sm:px-8 sm:py-18" style={{ background: T.white, borderColor: T.line }}>
-      <div className="mx-auto max-w-[900px]">
-        <Reveal className="mb-9 text-center">
-          <Eyebrow>How it works</Eyebrow>
-          <H2 className="mt-3 !text-[clamp(25px,3.4vw,38px)]">Four parts, <Accent>installed in your business.</Accent></H2>
-        </Reveal>
-        <div className="grid gap-3 sm:grid-cols-2">
-          {STEPS.map((s, i) => (
-            <Reveal key={s.h} delay={i * 0.05}>
-              <div className="h-full rounded-2xl border p-5" style={{ borderColor: T.line, background: T.cream }}>
-                <span className="flex h-9 w-9 items-center justify-center rounded-xl font-mono text-[14px] font-bold"
-                      style={{ background: T.soft, color: T.orangeD }}>{i + 1}</span>
-                <h3 className="mt-4 font-heading text-[18px] font-extrabold leading-snug" style={{ color: T.ink }}>{s.h}</h3>
-                <p className="mt-2 text-[15px] leading-relaxed" style={{ color: T.body }}>{s.b}</p>
-              </div>
-            </Reveal>
-          ))}
-        </div>
-      </div>
-    </section>
-  )
-}
-
-// ── 8. GUARANTEE ────────────────────────────────────────────────────────────
-const NEVER_BILLED = [
-  "No-shows",
-  "Renters",
-  "Out-of-area homeowners",
-  "The wrong product",
-  "A missing decision maker",
-  "A budget under your minimum",
-]
-
-function GuaranteeBox() {
-  return (
-    <section className="px-5 py-14 sm:px-8 sm:py-18">
-      <div className="mx-auto max-w-[760px]">
-        <Reveal>
-          <div className="rounded-[26px] border p-6 sm:p-9"
-               style={{ background: T.white, borderColor: "rgba(249,115,22,0.35)", boxShadow: "0 30px 70px -45px rgba(249,115,22,0.5)" }}>
-            <h2 className="font-heading text-[clamp(24px,3.3vw,36px)] font-extrabold leading-[1.08] tracking-[-0.025em]"
-                style={{ color: T.ink, textWrap: "balance" }}>
-              If we miss, <Accent>the measures are free.</Accent>
-            </h2>
-            <p className="mt-4 text-[16.5px] leading-relaxed" style={{ color: T.body }}>
-              Fewer than 10 shown measures in your first 30 days? You owe zero measure fees for that
-              month. No-shows are never billed. Setup is kept and ad spend goes straight to Meta from
-              your account.
-            </p>
-
-            <details className="group mt-6 rounded-2xl border" style={{ borderColor: T.line, background: T.cream }}>
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 font-heading text-[15px] font-bold"
-                       style={{ color: T.ink }}>
-                Read the exact terms
-                <Plus className="h-4 w-4 shrink-0 transition-transform group-open:rotate-45" style={{ color: T.orangeD }} aria-hidden="true" />
-              </summary>
-              <div className="border-t px-5 py-5" style={{ borderColor: T.line }}>
-                <p className="font-heading text-[14px] font-bold uppercase tracking-[0.08em]" style={{ color: T.muted }}>
-                  A shown measure
-                </p>
-                <p className="mt-2.5 text-[15px] leading-relaxed" style={{ color: T.body }}>
-                  The homeowner owns the home, every decision maker is there, the project is in your
-                  service area, it meets your minimum budget and starts within 90 days, and your crew
-                  completes the measure.
-                </p>
-                <p className="mt-6 font-heading text-[14px] font-bold uppercase tracking-[0.08em]" style={{ color: T.muted }}>
-                  Never billed
-                </p>
-                <ul className="mt-2.5 grid gap-2 sm:grid-cols-2">
-                  {NEVER_BILLED.map((t) => (
-                    <li key={t} className="flex items-start gap-2 text-[15px] leading-snug" style={{ color: T.body }}>
-                      <X className="mt-0.5 h-4 w-4 shrink-0" style={{ color: T.orangeD }} aria-hidden="true" />{t}
-                    </li>
-                  ))}
-                </ul>
-                <p className="mt-6 text-[15px] leading-relaxed" style={{ color: T.body }}>
-                  Fewer than 10 shown measures in the first 30 days: zero measure fees for that period.
-                  The setup fee is kept.
-                </p>
-              </div>
-            </details>
-          </div>
-        </Reveal>
-      </div>
-    </section>
-  )
-}
-
-// ── 9. COMPARISON ───────────────────────────────────────────────────────────
-const COLUMNS = ["Fieldbuilt", "Shared lead sites", "Agency retainer"]
-const ROWS: { label: string; cells: [string, string, string] }[] = [
-  { label: "Who else gets the homeowner",
-    cells: ["Nobody, one shop per metro", "Sold to several contractors", "Depends"] },
-  { label: "Who owns the ads and the homeowner list",
-    cells: ["You", "The lead site", "Usually the agency"] },
-  { label: "What you pay for",
-    cells: ["Shown measures only", "Every lead, good or bad", "A monthly retainer"] },
-  { label: "Contract",
-    cells: ["Month to month", "Per lead", "Often 6 to 12 months"] },
-]
-
-function Comparison() {
-  return (
-    <section className="border-y px-5 py-14 sm:px-8 sm:py-18" style={{ background: T.white, borderColor: T.line }}>
-      <div className="mx-auto max-w-[980px]">
-        <Reveal className="mb-9 text-center">
-          <Eyebrow>The difference</Eyebrow>
-          <H2 className="mt-3 !text-[clamp(25px,3.4vw,38px)]">Where the homeowner <Accent>actually goes.</Accent></H2>
-        </Reveal>
-
-        {/* mobile: one card per row */}
-        <Reveal className="grid gap-3 sm:hidden">
-          {ROWS.map((r) => (
-            <div key={r.label} className="rounded-2xl border p-4" style={{ borderColor: T.line, background: T.cream }}>
-              <p className="font-heading text-[15px] font-extrabold leading-snug" style={{ color: T.ink }}>{r.label}</p>
-              <dl className="mt-3 grid gap-2">
-                {r.cells.map((c, i) => (
-                  <div key={COLUMNS[i]} className="rounded-xl px-3 py-2.5"
-                       style={{ background: i === 0 ? T.soft : T.white, border: `1px solid ${i === 0 ? "rgba(249,115,22,0.3)" : T.line}` }}>
-                    <dt className="font-mono text-[10.5px] uppercase tracking-[0.12em]" style={{ color: i === 0 ? T.orangeD : T.muted }}>
-                      {COLUMNS[i]}
-                    </dt>
-                    <dd className="mt-1 text-[14.5px] font-semibold leading-snug" style={{ color: T.ink }}>{c}</dd>
-                  </div>
-                ))}
-              </dl>
-            </div>
-          ))}
-        </Reveal>
-
-        {/* sm and up: the real table */}
-        <Reveal className="hidden sm:block">
-          <div className="overflow-hidden rounded-[22px] border" style={{ borderColor: T.line }}>
-            <table className="w-full border-collapse text-left">
-              <thead>
-                <tr style={{ background: T.cream }}>
-                  <th scope="col" className="w-[30%] px-5 py-4" />
-                  {COLUMNS.map((c, i) => (
-                    <th key={c} scope="col" className="px-5 py-4 font-heading text-[15px] font-extrabold"
-                        style={{ color: i === 0 ? T.orangeD : T.muted, background: i === 0 ? T.soft : "transparent" }}>
-                      {c}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {ROWS.map((r) => (
-                  <tr key={r.label} className="border-t" style={{ borderColor: T.line }}>
-                    <th scope="row" className="px-5 py-4 align-top font-heading text-[14.5px] font-bold leading-snug"
-                        style={{ color: T.ink }}>{r.label}</th>
-                    {r.cells.map((c, i) => (
-                      <td key={COLUMNS[i]} className="px-5 py-4 align-top text-[14.5px] leading-snug"
-                          style={{ color: i === 0 ? T.ink : T.body, background: i === 0 ? T.soft : "transparent",
-                                   fontWeight: i === 0 ? 600 : 400 }}>
-                        {c}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Reveal>
-      </div>
-    </section>
-  )
-}
-
 // ── 10. NOT FOR YOU ─────────────────────────────────────────────────────────
 const NOT_FOR = [
   "You're an installer or subcontractor looking for work",
@@ -635,143 +430,6 @@ function NotForYou() {
               <X className="mt-0.5 h-5 w-5 shrink-0" style={{ color: T.orangeD }} aria-hidden="true" />
               <span className="text-[15.5px] font-semibold leading-snug" style={{ color: T.ink }}>{t}</span>
             </div>
-          ))}
-        </Reveal>
-      </div>
-    </section>
-  )
-}
-
-// ── 11. FOUNDER ─────────────────────────────────────────────────────────────
-// Photo lives at public/brand/johnny.jpg. Until that file is dropped in, the
-// monogram tile stands in, so the block never renders a broken image.
-function FounderPhoto() {
-  const [failed, setFailed] = useState(false)
-  const ref = useRef<HTMLImageElement>(null)
-
-  // A 404 fires before React attaches onError, so the first render has to ask
-  // the element itself whether the file ever arrived.
-  useEffect(() => {
-    const el = ref.current
-    if (el && el.complete && el.naturalWidth === 0) setFailed(true)
-  }, [])
-
-  if (failed) {
-    return (
-      <span className="flex h-[180px] w-[180px] shrink-0 items-center justify-center rounded-[22px] font-heading text-[56px] font-extrabold text-white sm:h-[200px] sm:w-[200px]"
-            style={{ background: T.ink }} aria-hidden="true">J</span>
-    )
-  }
-  return (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img ref={ref} src="/brand/johnny.jpg" alt="Johnny, who installs every FieldBuilt account"
-         width={200} height={200} onError={() => setFailed(true)}
-         className="h-[180px] w-[180px] shrink-0 rounded-[22px] object-cover sm:h-[200px] sm:w-[200px]"
-         style={{ background: T.sand }} />
-  )
-}
-
-const FOUNDER_POINTS = [
-  "I build and install each system personally.",
-  "I only take one shop per metro.",
-  "You keep everything I build.",
-]
-
-function Founder() {
-  return (
-    <section className="border-y px-5 py-14 sm:px-8 sm:py-18" style={{ background: T.white, borderColor: T.line }}>
-      <div className="mx-auto max-w-[860px]">
-        <Reveal className="flex flex-col items-center gap-7 text-center sm:flex-row sm:items-start sm:gap-10 sm:text-left">
-          <FounderPhoto />
-          <div>
-            <H2 className="!text-[clamp(24px,3.2vw,36px)]">Why I install <Accent>every account myself.</Accent></H2>
-            <ul className="mt-5 grid gap-3">
-              {FOUNDER_POINTS.map((t) => (
-                <li key={t} className="flex items-start justify-center gap-2.5 text-[16.5px] leading-relaxed sm:justify-start"
-                    style={{ color: T.body }}>
-                  <Check className="mt-1 h-4 w-4 shrink-0" style={{ color: T.green }} aria-hidden="true" />
-                  {t}
-                </li>
-              ))}
-            </ul>
-          </div>
-        </Reveal>
-      </div>
-    </section>
-  )
-}
-
-// ── 12. FOUNDING FIVE ───────────────────────────────────────────────────────
-function FoundingFive() {
-  return (
-    <section className="px-5 py-14 sm:px-8 sm:py-18">
-      <div className="mx-auto max-w-[860px]">
-        <Reveal>
-          <div className="rounded-[26px] border p-6 sm:p-9" style={{ background: T.white, borderColor: T.line }}>
-            <H2 className="!text-[clamp(24px,3.2vw,36px)]">Founding Five: <Accent>5 of 5 spots left.</Accent></H2>
-
-            <div className="mt-7 grid gap-3 sm:grid-cols-2">
-              <div className="rounded-2xl p-5" style={{ background: T.soft, border: "1px solid rgba(249,115,22,0.3)" }}>
-                <p className="font-mono text-[11px] uppercase tracking-[0.14em]" style={{ color: T.orangeD }}>What you get</p>
-                <p className="mt-3 text-[15.5px] leading-relaxed" style={{ color: T.ink }}>
-                  $497 setup and $125 per shown measure, locked for 12 months, one shop per metro.
-                </p>
-              </div>
-              <div className="rounded-2xl p-5" style={{ background: T.cream, border: `1px solid ${T.line}` }}>
-                <p className="font-mono text-[11px] uppercase tracking-[0.14em]" style={{ color: T.muted }}>What you give</p>
-                <p className="mt-3 text-[15.5px] leading-relaxed" style={{ color: T.ink }}>
-                  A short recorded result at day 30, your shop name and city, and permission to show
-                  your real numbers.
-                </p>
-              </div>
-            </div>
-
-            <p className="mt-6 text-[15.5px] leading-relaxed" style={{ color: T.body }}>
-              After the five fill: $997 setup and $175 per shown measure.
-            </p>
-          </div>
-        </Reveal>
-      </div>
-    </section>
-  )
-}
-
-// ── 13. FAQ ─────────────────────────────────────────────────────────────────
-const FAQ: { q: string; a: string }[] = [
-  { q: "Who owns the ad account and the homeowners?",
-    a: "You do. Ads run in your account and you keep the system." },
-  { q: "What counts as a shown measure?",
-    a: "The homeowner owns the home, every decision maker is there, the project is in your service area, it meets your minimum budget and starts within 90 days, and your crew completes the measure." },
-  { q: "Why is there a $1,800 minimum?",
-    a: "Under that there isn't enough ad volume to book 10 shown measures in 30 days, so the guarantee wouldn't be fair to either side." },
-  { q: "What if I get fewer than 10?",
-    a: "You owe zero measure fees for that month. Setup is kept." },
-  { q: "Is there a contract?",
-    a: "No. Month to month. Cancel any time." },
-  { q: "What happens on the call?",
-    a: "20 minutes on your service area, how the measures get booked, and whether your metro is open." },
-]
-
-function Faq() {
-  return (
-    <section className="border-y px-5 py-14 sm:px-8 sm:py-18" style={{ background: T.white, borderColor: T.line }}>
-      <div className="mx-auto max-w-[760px]">
-        <Reveal className="mb-8 text-center">
-          <Eyebrow>Questions</Eyebrow>
-          <H2 className="mt-3 !text-[clamp(25px,3.4vw,38px)]">Before you <Accent>book a time.</Accent></H2>
-        </Reveal>
-        <Reveal className="grid gap-2.5">
-          {FAQ.map((f) => (
-            <details key={f.q} className="group rounded-2xl border" style={{ borderColor: T.line, background: T.cream }}>
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 font-heading text-[15.5px] font-bold leading-snug"
-                       style={{ color: T.ink }}>
-                {f.q}
-                <Plus className="h-4 w-4 shrink-0 transition-transform group-open:rotate-45" style={{ color: T.orangeD }} aria-hidden="true" />
-              </summary>
-              <p className="border-t px-5 py-4 text-[15px] leading-relaxed" style={{ borderColor: T.line, color: T.body }}>
-                {f.a}
-              </p>
-            </details>
           ))}
         </Reveal>
       </div>
