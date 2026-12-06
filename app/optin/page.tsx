@@ -451,7 +451,7 @@ function ResultCard({ result, prefill }: { result: "qualified" | "noqual"; prefi
                 data-track-view="calendar"
                 className="rounded-[26px] border bg-white p-4 sm:p-8"
                 style={{ borderColor: T.orange, boxShadow: "0 30px 80px -40px rgba(249,115,22,0.45)" }}>
-      <p className="text-center font-heading text-[14px] font-extrabold uppercase tracking-[0.06em] sm:text-[15px]"
+      <p data-sent-line className="text-center font-heading text-[clamp(14px,2.55vw,26.5px)] font-extrabold uppercase leading-tight tracking-[0.04em]"
          style={{ color: T.orangeD }}>
         We sent you a text <span className="normal-case">(check it out now)</span>
       </p>
