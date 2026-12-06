@@ -451,11 +451,11 @@ function ResultCard({ result, prefill }: { result: "qualified" | "noqual"; prefi
                 data-track-view="calendar"
                 className="rounded-[26px] border bg-white p-4 sm:p-8"
                 style={{ borderColor: T.orange, boxShadow: "0 30px 80px -40px rgba(249,115,22,0.45)" }}>
-      <p data-sent-line className="text-center font-heading text-[clamp(14px,2.55vw,26.5px)] font-extrabold uppercase leading-tight tracking-[0.04em]"
-         style={{ color: T.orangeD }}>
-        We sent you a text <span className="normal-case">(check it out now)</span>
+      <p data-sent-line className="text-center font-heading text-[clamp(22px,3vw,31px)] font-extrabold leading-[1.1] tracking-[-0.02em]"
+         style={{ color: T.ink, textWrap: "balance" }}>
+        WE SENT YOU A TEXT (check it out)
       </p>
-      <h3 className="mt-3 text-center font-heading text-[clamp(22px,3vw,31px)] font-extrabold leading-[1.1] tracking-[-0.02em]"
+      <h3 className="mt-7 text-center font-heading text-[clamp(22px,3vw,31px)] sm:mt-8 font-extrabold leading-[1.1] tracking-[-0.02em]"
           style={{ color: T.ink, textWrap: "balance" }}>
         Pick a Time To See How To Get <Accent>10+ Measures Booked</Accent> In The Next 30 Days
       </h3>
