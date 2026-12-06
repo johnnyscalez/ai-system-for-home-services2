@@ -6,11 +6,14 @@ import { PlankFloor } from "./PlankFloor"
 import { StickyQuizBar } from "./StickyQuizBar"
 import "./funnel.css"
 
-// Section order follows the flooring playbook's funnel blueprint §3:
-// offer headline + quiz + trust above the fold, then real jobs, what happens
-// next, the comparison, what's included, financing, review, owner, FAQ, with
-// the quiz button repeated every two or three sections. Sections whose facts
-// the client hasn't given us (financing, rating) don't render.
+// Section order follows the flooring playbook's funnel blueprint §3 and the
+// whiteboard's 13 page blocks: offer headline + quiz + trust above the fold,
+// then before/afters and real jobs, what happens next, the showroom that comes
+// to you, the store comparison, what's included, financing, reviews, the owner
+// and the FAQ, with the quiz button repeated every two or three sections.
+// Each block answers one of the homeowner's four fears (price, hassle,
+// distrust, putting it off). Blocks whose facts the client hasn't given us
+// (rating, financing, reviews, before/afters) don't render.
 
 export function FunnelPage({ funnel, serviceZips }: { funnel: FunnelConfig; serviceZips: string[] }) {
   const f = funnel
@@ -47,9 +50,17 @@ export function FunnelPage({ funnel, serviceZips }: { funnel: FunnelConfig; serv
           <div className="mt-5 sm:mt-7">
             <EstimatorQuiz funnel={f} serviceZips={serviceZips} />
           </div>
-          <ul className="mt-4 grid grid-cols-2 gap-x-4 gap-y-2.5 text-[13px] leading-snug text-white/85 sm:gap-x-8 sm:text-[14px] lg:-mx-32 lg:flex lg:justify-center lg:gap-x-6">
+          {f.rating ? (
+            <p className="mt-4 flex items-center justify-center gap-2 text-[14px] text-white/90 sm:text-[15px]">
+              <Stars className="text-[var(--gold)]" />
+              <span>
+                <span className="font-semibold text-white">{f.rating.score}</span> on {f.rating.source} · {f.rating.count} reviews
+              </span>
+            </p>
+          ) : null}
+          <ul className="mt-3 flex flex-wrap justify-center gap-x-5 gap-y-2 text-[13px] leading-snug text-white/85 sm:gap-x-7 sm:text-[14px]">
             {f.trust.map((t) => (
-              <li key={t} className="flex items-start gap-2 lg:whitespace-nowrap">
+              <li key={t} className="flex items-start gap-2 whitespace-nowrap">
                 <BoardMark className="mt-[4px] shrink-0 text-[var(--gold)]" />
                 {t}
               </li>
@@ -60,26 +71,45 @@ export function FunnelPage({ funnel, serviceZips }: { funnel: FunnelConfig; serv
       </header>
 
       <main>
-        {/* ── Real jobs ─────────────────────────────────────────────── */}
-        {f.jobs ? (
+        {/* ── Before and after ──────────────────────────────────────── */}
+        {f.beforeAfter ? (
           <section className="mx-auto max-w-[1120px] px-4 pt-16 sm:px-6 sm:pt-24">
-            <h2 className="funnel-display text-[30px] font-bold leading-tight sm:text-[40px]">{f.jobs.title}</h2>
-            <div className="-mx-4 mt-6 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 sm:mx-0 sm:grid sm:grid-cols-3 sm:gap-5 sm:overflow-visible sm:px-0">
-              {f.jobs.photos.map((p) => (
-                <figure key={p.src} className="w-[76%] shrink-0 snap-start sm:w-auto">
-                  <div className="relative aspect-[3/4] overflow-hidden rounded-[8px] bg-[var(--oak-tint)]">
-                    <Image src={p.src} alt={p.alt} fill sizes="(min-width: 640px) 360px, 76vw" className="object-cover" />
+            <h2 className={H2}>{f.beforeAfter.title}</h2>
+            <p className="mt-2 max-w-[560px] text-[17px] leading-relaxed text-[var(--ink-2)]">{f.beforeAfter.intro}</p>
+            <div className="mt-6 grid gap-5 sm:flex sm:gap-5">
+              {f.beforeAfter.items.map((it) => (
+                <figure key={it.src} className="min-w-0" style={{ flex: `${it.w / it.h} 1 0%` }}>
+                  <div className="relative overflow-hidden rounded-[8px] bg-[var(--oak-tint)]" style={{ aspectRatio: `${it.w} / ${it.h}` }}>
+                    <Image src={it.src} alt={it.alt} fill sizes="(min-width: 640px) 560px, 100vw" className="object-cover" />
                   </div>
-                  <figcaption className="mt-2 text-[15px] text-[var(--ink-2)]">{p.caption}</figcaption>
+                  <figcaption className="mt-2 text-[15px] text-[var(--ink-2)]">{it.caption}</figcaption>
                 </figure>
               ))}
             </div>
           </section>
         ) : null}
 
+        {/* ── Real jobs ─────────────────────────────────────────────── */}
+        {f.jobs ? (
+          <section className="mx-auto max-w-[1120px] px-4 pt-14 sm:px-6 sm:pt-20">
+            <h2 className={H2}>{f.jobs.title}</h2>
+            <div className="-mx-4 mt-6 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 sm:mx-0 sm:grid sm:grid-cols-4 sm:gap-x-4 sm:gap-y-7 sm:overflow-visible sm:px-0">
+              {f.jobs.photos.map((p) => (
+                <figure key={p.src} className="w-[68%] shrink-0 snap-start sm:w-auto">
+                  <div className="relative aspect-[3/4] overflow-hidden rounded-[8px] bg-[var(--oak-tint)]">
+                    <Image src={p.src} alt={p.alt} fill sizes="(min-width: 640px) 270px, 68vw" className="object-cover" />
+                  </div>
+                  <figcaption className="mt-2 text-[15px] leading-snug text-[var(--ink-2)]">{p.caption}</figcaption>
+                </figure>
+              ))}
+            </div>
+            <QuizButton label={f.closing.button} />
+          </section>
+        ) : null}
+
         {/* ── What happens next ─────────────────────────────────────── */}
         <section className="mx-auto max-w-[1120px] px-4 pt-16 sm:px-6 sm:pt-24">
-          <h2 className="funnel-display text-[30px] font-bold leading-tight sm:text-[40px]">{f.next.title}</h2>
+          <h2 className={H2}>{f.next.title}</h2>
           <div className="mt-7 grid gap-8 lg:grid-cols-[minmax(0,420px)_1fr] lg:gap-14">
             <div className="rounded-[10px] bg-[var(--oak-tint)] p-5 sm:p-6">
               <p className="text-[13px] font-semibold text-[var(--ink-2)]">{f.next.exampleLabel}</p>
@@ -98,13 +128,43 @@ export function FunnelPage({ funnel, serviceZips }: { funnel: FunnelConfig; serv
               ))}
             </ol>
           </div>
-          <QuizButton label={f.closing.button} />
         </section>
+
+        {/* ── The showroom comes to you ─────────────────────────────── */}
+        {f.samples ? (
+          <section className="mx-auto max-w-[1120px] px-4 pt-16 sm:px-6 sm:pt-24">
+            <div className="grid items-center gap-8 md:grid-cols-[1fr_1.05fr] md:gap-14">
+              <div>
+                <h2 className={H2}>{f.samples.title}</h2>
+                <p className="mt-4 text-[17px] leading-relaxed text-[var(--ink-2)]">{f.samples.body}</p>
+                <p className="mt-5 text-[14px] font-semibold text-[var(--ink-2)]">{f.samples.brandsLabel}</p>
+                <ul className="mt-2 flex flex-wrap gap-2">
+                  {f.samples.brands.map((b) => (
+                    <li key={b} className="rounded-[6px] bg-[var(--oak-tint)] px-3 py-1.5 text-[15px] font-medium">
+                      {b}
+                    </li>
+                  ))}
+                </ul>
+                <QuizButton label={f.closing.button} tight />
+              </div>
+              <div className="grid grid-cols-2 gap-3 sm:gap-4">
+                {f.samples.photos.map((p) => (
+                  <figure key={p.src}>
+                    <div className="relative aspect-[3/4] overflow-hidden rounded-[8px] bg-[var(--oak-tint)]">
+                      <Image src={p.src} alt={p.alt} fill sizes="(min-width: 768px) 280px, 46vw" className="object-cover" />
+                    </div>
+                    <figcaption className="mt-2 text-[14px] leading-snug text-[var(--ink-2)]">{p.caption}</figcaption>
+                  </figure>
+                ))}
+              </div>
+            </div>
+          </section>
+        ) : null}
 
         {/* ── Comparison ────────────────────────────────────────────── */}
         <section className="funnel-grain funnel-dark mt-16 bg-[var(--walnut)] text-white sm:mt-24">
           <div className="mx-auto max-w-[1120px] px-4 py-16 sm:px-6 sm:py-20">
-            <h2 className="funnel-display max-w-[760px] text-balance text-[30px] font-bold leading-tight sm:text-[40px]">{f.comparison.title}</h2>
+            <h2 className={`${H2} max-w-[760px] text-balance`}>{f.comparison.title}</h2>
             <div role="table" aria-label={f.comparison.title} className="mt-8">
               <div role="row" className="hidden grid-cols-[180px_1fr_1fr] gap-6 pb-3 text-[14px] sm:grid">
                 <span role="columnheader" />
@@ -134,9 +194,9 @@ export function FunnelPage({ funnel, serviceZips }: { funnel: FunnelConfig; serv
           </div>
         </section>
 
-        {/* ── What's included ───────────────────────────────────────── */}
+        {/* ── What's included + financing ───────────────────────────── */}
         <section className="mx-auto max-w-[1120px] px-4 pt-16 sm:px-6 sm:pt-24">
-          <h2 className="funnel-display text-[30px] font-bold leading-tight sm:text-[40px]">{f.included.title}</h2>
+          <h2 className={H2}>{f.included.title}</h2>
           <ul className="mt-7 grid gap-x-10 gap-y-7 sm:grid-cols-2">
             {f.included.items.map((it) => (
               <li key={it.title} className="flex gap-4">
@@ -150,50 +210,89 @@ export function FunnelPage({ funnel, serviceZips }: { funnel: FunnelConfig; serv
           </ul>
 
           {f.financing ? (
-            <div className="mt-12 rounded-[10px] bg-[var(--oak-tint)] p-6">
-              <h3 className="funnel-display text-[24px] font-bold">{f.financing.headline}</h3>
-              <p className="mt-1 text-[16px] text-[var(--ink-2)]">{f.financing.body}</p>
+            <div className="mt-12 rounded-[10px] bg-[var(--oak-tint)] p-6 sm:p-8">
+              <div className="grid gap-6 md:grid-cols-[1.1fr_1fr] md:gap-12">
+                <div>
+                  <h3 className="funnel-display text-[26px] font-bold leading-tight sm:text-[30px]">{f.financing.headline}</h3>
+                  <p className="mt-2 text-[16px] leading-relaxed text-[var(--ink-2)]">{f.financing.body}</p>
+                </div>
+                <ul className="grid content-center gap-3">
+                  {f.financing.points.map((pt) => (
+                    <li key={pt} className="flex items-start gap-3 text-[16px] font-semibold">
+                      <BoardMark className="mt-[6px] shrink-0 text-[var(--ochre)]" />
+                      {pt}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <p className="mt-5 text-[13px] leading-relaxed text-[var(--ink-2)]">{f.financing.footnote}</p>
             </div>
           ) : null}
           <QuizButton label={f.closing.button} />
         </section>
 
-        {/* ── Review ────────────────────────────────────────────────── */}
-        {f.review ? (
+        {/* ── Reviews ───────────────────────────────────────────────── */}
+        {f.reviews ? (
           <section className="mx-auto max-w-[1120px] px-4 pt-16 sm:px-6 sm:pt-24">
-            <figure className="max-w-[820px]">
-              <blockquote className="funnel-display text-[24px] font-semibold leading-[1.3] sm:text-[32px]">
-                {f.review.quote}
-              </blockquote>
-              <figcaption className="mt-4 text-[16px] text-[var(--ink-2)]">
-                <span className="font-semibold text-[var(--ink)]">{f.review.name}</span>
-                {f.review.detail ? `, ${f.review.detail}` : ""}
-                {f.review.moreUrl ? (
-                  <>
-                    {"  ·  "}
-                    <a href={f.review.moreUrl} target="_blank" rel="noopener" className="underline decoration-[var(--chalk)] underline-offset-4 hover:text-[var(--ink)]">
-                      More reviews on Google
-                    </a>
-                  </>
-                ) : null}
-              </figcaption>
-            </figure>
+            <h2 className={H2}>{f.reviews.title}</h2>
+            {f.rating ? (
+              <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1">
+                <span className="funnel-display text-[44px] font-bold leading-none">{f.rating.score}</span>
+                <div>
+                  <Stars className="text-[var(--ochre)]" large />
+                  <p className="mt-1 text-[15px] text-[var(--ink-2)]">
+                    {f.rating.count} {f.rating.source} reviews{f.rating.allFiveStar ? ", every one 5 stars" : ""}
+                  </p>
+                </div>
+              </div>
+            ) : null}
+            <div className="-mx-4 mt-7 flex snap-x snap-mandatory items-start gap-3 overflow-x-auto px-4 pb-2 sm:mx-0 sm:block sm:columns-2 sm:gap-5 sm:overflow-visible sm:px-0 lg:columns-3">
+              {f.reviews.items.map((r) => (
+                <figure
+                  key={r.name + r.date}
+                  className="w-[84%] shrink-0 snap-start break-inside-avoid rounded-[10px] bg-[var(--oak-tint)] p-5 sm:mb-5 sm:w-auto sm:p-6"
+                >
+                  <Stars className="text-[var(--ochre)]" />
+                  <blockquote className="mt-3 text-[16px] leading-relaxed">{r.quote}</blockquote>
+                  <figcaption className="mt-4 text-[14px] text-[var(--ink-2)]">
+                    <span className="block text-[15px] font-semibold text-[var(--ink)]">{r.name}</span>
+                    {f.rating ? `${f.rating.source} review · ` : ""}
+                    {r.date}
+                    {r.tag ? <span className="block">{r.tag}</span> : null}
+                  </figcaption>
+                </figure>
+              ))}
+            </div>
           </section>
         ) : null}
 
         {/* ── Owner ─────────────────────────────────────────────────── */}
         <section className="mx-auto max-w-[1120px] px-4 pt-16 sm:px-6 sm:pt-24">
-          <div className="grid items-center gap-8 md:grid-cols-[1fr_1.1fr] md:gap-14">
-            <div className="relative aspect-square overflow-hidden rounded-[10px] bg-[var(--oak-tint)]">
-              {f.owner.videoUrl ? (
-                <video src={f.owner.videoUrl} controls playsInline preload="metadata" className="h-full w-full object-cover" />
-              ) : (
-                <Image src={f.owner.image} alt={f.owner.imageAlt} fill sizes="(min-width: 768px) 520px, 100vw" className="object-cover" />
-              )}
-            </div>
+          <div className="grid items-center gap-8 md:grid-cols-[1.1fr_1fr] md:gap-14">
+            <figure>
+              <div className="relative aspect-[4/3] overflow-hidden rounded-[10px] bg-[var(--oak-tint)]">
+                {f.owner.videoUrl ? (
+                  <video src={f.owner.videoUrl} controls playsInline preload="metadata" className="h-full w-full object-cover" />
+                ) : (
+                  <Image src={f.owner.image} alt={f.owner.imageAlt} fill sizes="(min-width: 768px) 560px, 100vw" className="object-cover" />
+                )}
+              </div>
+              {f.owner.imageCaption && !f.owner.videoUrl ? (
+                <figcaption className="mt-2 text-[14px] text-[var(--ink-2)]">{f.owner.imageCaption}</figcaption>
+              ) : null}
+            </figure>
             <div>
-              <h2 className="funnel-display text-[30px] font-bold leading-tight sm:text-[40px]">{f.owner.title}</h2>
+              <h2 className={H2}>{f.owner.title}</h2>
               <p className="mt-4 text-[17px] leading-relaxed text-[var(--ink-2)]">{f.owner.body}</p>
+              <ul className="mt-5 grid gap-2.5">
+                {f.owner.facts.map((t) => (
+                  <li key={t} className="flex items-start gap-3 text-[16px] font-medium">
+                    <BoardMark className="mt-[6px] shrink-0 text-[var(--ochre)]" />
+                    {t}
+                  </li>
+                ))}
+              </ul>
+              <QuizButton label={f.closing.button} tight />
             </div>
           </div>
         </section>
@@ -201,7 +300,7 @@ export function FunnelPage({ funnel, serviceZips }: { funnel: FunnelConfig; serv
         {/* ── FAQ ───────────────────────────────────────────────────── */}
         <section className="mx-auto max-w-[1120px] px-4 pb-16 pt-16 sm:px-6 sm:pb-24 sm:pt-24">
           <div className="max-w-[820px]">
-          <h2 className="funnel-display text-[30px] font-bold leading-tight sm:text-[40px]">Questions homeowners ask</h2>
+          <h2 className={H2}>Questions homeowners ask</h2>
           <div className="mt-6">
             {f.faq.map((q) => (
               <details key={q.q} className="funnel-faq border-b border-[var(--chalk)]">
@@ -258,15 +357,31 @@ export function FunnelPage({ funnel, serviceZips }: { funnel: FunnelConfig; serv
   )
 }
 
-function QuizButton({ label }: { label: string }) {
+const H2 = "funnel-display text-[30px] font-bold leading-tight sm:text-[40px]"
+
+function QuizButton({ label, tight = false }: { label: string; tight?: boolean }) {
   return (
     <a
       href="#quiz"
-      className="funnel-cta mt-10 inline-flex h-[56px] items-center gap-2.5 rounded-[6px] bg-[var(--ink)] px-7 text-[17px] font-semibold text-white hover:bg-[#3a281c]"
+      className={`funnel-cta ${tight ? "mt-7" : "mt-10"} inline-flex h-[56px] items-center gap-2.5 rounded-[6px] bg-[var(--ink)] px-7 text-[17px] font-semibold text-white hover:bg-[#3a281c]`}
     >
       {label}
       <UpRight />
     </a>
+  )
+}
+
+// Five stars, read once by screen readers.
+export function Stars({ className = "", large = false }: { className?: string; large?: boolean }) {
+  const s = large ? 20 : 15
+  return (
+    <span role="img" aria-label="5 out of 5 stars" className={`inline-flex gap-[2px] ${className}`}>
+      {[0, 1, 2, 3, 4].map((i) => (
+        <svg key={i} width={s} height={s} viewBox="0 0 20 20" aria-hidden>
+          <path d="M10 1.6l2.6 5.4 5.9.8-4.3 4.1 1 5.9L10 15l-5.2 2.8 1-5.9L1.5 7.8l5.9-.8z" fill="currentColor" />
+        </svg>
+      ))}
+    </span>
   )
 }
 

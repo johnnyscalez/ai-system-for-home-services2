@@ -5,10 +5,13 @@ import Image from "next/image"
 import type { FunnelConfig } from "@/lib/funnels"
 import { erode } from "@/app/f/fonts"
 import { PlankFloor } from "./PlankFloor"
+import { Stars } from "./FunnelPage"
 import "./funnel.css"
 
-// Thank-you page (blueprint §5): the promise ("check your phone"), the name of
-// who is texting, the same what-happens-next strip, and the client's Meta Lead
+// Thank-you page (blueprint §5, whiteboard Part 4): the promise ("check your
+// phone"), the name of who is texting, the same what-happens-next strip, then
+// proof and answers for the minute they spend waiting (a before/after, two of
+// the client's reviews, the first FAQ answers), and the client's Meta Lead
 // event, which fires here and only here.
 
 declare global {
@@ -74,7 +77,7 @@ export function ThanksView({ funnel: f }: { funnel: FunnelConfig }) {
           <Image src={f.logo.src} alt={f.logo.alt} width={f.logo.width} height={f.logo.height} className="h-[46px] w-auto" priority />
         </div>
 
-        <div className="my-auto py-10">
+        <div className="py-10">
           <div className="mx-auto max-w-[360px]">
             <PlankFloor progress={laid} tone="dark" label="Done" />
           </div>
@@ -104,6 +107,60 @@ export function ThanksView({ funnel: f }: { funnel: FunnelConfig }) {
             </a>
             .
           </p>
+
+          {f.beforeAfter?.items[0] ? (
+            <figure className="mt-12">
+              <p className="text-[13px] font-semibold text-[var(--gold)]">While you wait: one of {f.ownerFirstName}&rsquo;s jobs</p>
+              <div
+                className="relative mt-3 overflow-hidden rounded-[10px] bg-white/[0.06]"
+                style={{ aspectRatio: `${f.beforeAfter.items[0].w} / ${f.beforeAfter.items[0].h}` }}
+              >
+                <Image src={f.beforeAfter.items[0].src} alt={f.beforeAfter.items[0].alt} fill sizes="(min-width: 640px) 580px, 100vw" className="object-cover" />
+              </div>
+              <figcaption className="mt-2 text-[14px] text-white/70">{f.beforeAfter.items[0].caption}</figcaption>
+            </figure>
+          ) : null}
+
+          {f.reviews ? (
+            <div className="mt-10">
+              {f.rating ? (
+                <p className="flex items-center gap-2 text-[15px] text-white/85">
+                  <Stars className="text-[var(--gold)]" />
+                  <span>
+                    <span className="font-semibold text-white">{f.rating.score}</span> on {f.rating.source} · {f.rating.count} reviews
+                  </span>
+                </p>
+              ) : null}
+              <div className="mt-4 grid gap-3">
+                {f.reviews.items
+                  .filter((r) => r.quote.length < 260)
+                  .slice(0, 2)
+                  .map((r) => (
+                    <figure key={r.name + r.date} className="rounded-[10px] bg-white/[0.06] p-5">
+                      <blockquote className="text-[16px] leading-relaxed text-white/90">{r.quote}</blockquote>
+                      <figcaption className="mt-3 text-[14px] text-white/65">
+                        <span className="font-semibold text-white">{r.name}</span> · {r.date}
+                      </figcaption>
+                    </figure>
+                  ))}
+              </div>
+            </div>
+          ) : null}
+
+          <div className="mt-10">
+            {f.faq.slice(0, 4).map((q) => (
+              <details key={q.q} className="funnel-faq border-b border-white/12">
+                <summary className="flex items-center justify-between gap-4 py-4 text-[17px] font-semibold">
+                  {q.q}
+                  <svg className="funnel-faq-mark shrink-0" width="16" height="16" viewBox="0 0 16 16" aria-hidden>
+                    <path d="M8 2v12M2 8h12" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                  </svg>
+                </summary>
+                <p className="pb-5 pr-8 text-[15px] leading-relaxed text-white/70">{q.a}</p>
+              </details>
+            ))}
+          </div>
+
         </div>
       </div>
     </div>

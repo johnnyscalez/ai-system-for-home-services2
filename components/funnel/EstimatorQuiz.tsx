@@ -143,7 +143,18 @@ export function EstimatorQuiz({ funnel, serviceZips }: { funnel: FunnelConfig; s
     if (index > 0) go(index - 1)
   }
 
-  const counter = step ? `Question ${index + 1} of ${steps.length}` : "Last step"
+  // The contact screen counts as the last question: "Question 7 of 7".
+  const counter = `Question ${index + 1} of ${total}`
+
+  // "Good news. Brian measures in Mason." Shown above the contact form once a
+  // served ZIP has been checked.
+  const zipStep = steps.find((s): s is Extract<QuizStep, { kind: "zip" }> => s.kind === "zip")
+  const checkedZip = zipStep ? String(answers[zipStep.field] ?? "") : ""
+  const goodNews = !zipStep || !checkedZip || !zipStep.inArea
+    ? null
+    : zipStep.zipTowns?.[checkedZip]
+      ? zipStep.inArea.replace("{town}", zipStep.zipTowns[checkedZip])
+      : zipStep.inAreaFallback ?? null
 
   return (
     <div id="quiz" className="rounded-[10px] bg-white text-[var(--ink)] shadow-[0_2px_6px_rgba(15,9,5,0.35)]">
@@ -274,6 +285,14 @@ export function EstimatorQuiz({ funnel, serviceZips }: { funnel: FunnelConfig; s
           </form>
         ) : (
           <form noValidate onSubmit={submitContact}>
+            {goodNews ? (
+              <p className="mb-2 flex items-center gap-2 text-[14px] font-semibold text-[#2f6b3a]">
+                <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden className="shrink-0">
+                  <path d="M2.5 8.6 6.3 12 13.5 4" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+                {goodNews}
+              </p>
+            ) : null}
             <h2 ref={headingRef} tabIndex={-1} className="funnel-display text-[25px] font-bold leading-tight outline-none sm:text-[28px]">
               {funnel.quiz.contact.question}
             </h2>

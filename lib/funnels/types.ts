@@ -42,6 +42,12 @@ export type QuizStep =
       field: string
       question: string
       outOfArea: { title: string; body: string; backLabel: string }
+      /** Shown on the next screen when the ZIP is served. "{town}" is filled
+          from zipTowns, or dropped to inAreaFallback when the ZIP isn't listed. */
+      inArea?: string
+      inAreaFallback?: string
+      /** ZIP → town name, for the "good news" line. */
+      zipTowns?: Record<string, string>
     }
 
 export type FunnelConfig = {
@@ -68,6 +74,8 @@ export type FunnelConfig = {
     quizNote: string
   }
   trust: string[]
+  /** The client's own public rating. null = no stars anywhere on the page. */
+  rating: { score: string; count: number; source: string; allFiveStar: boolean } | null
 
   quiz: {
     steps: QuizStep[]
@@ -85,7 +93,21 @@ export type FunnelConfig = {
     formId: string
   }
 
+  /** Before/after pictures of the client's own jobs (blueprint §3.5). Never stock. */
+  beforeAfter: {
+    title: string
+    intro: string
+    items: { src: string; alt: string; caption: string; w: number; h: number }[]
+  } | null
   jobs: { title: string; photos: { src: string; alt: string; caption: string; w: number; h: number }[] } | null
+  /** "The showroom comes to you": the client's own sample displays. null = hidden. */
+  samples: {
+    title: string
+    body: string
+    brandsLabel: string
+    brands: string[]
+    photos: { src: string; alt: string; caption: string; w: number; h: number }[]
+  } | null
   next: {
     title: string
     exampleLabel: string
@@ -99,14 +121,21 @@ export type FunnelConfig = {
     rows: { topic: string; left: string; right: string }[]
   }
   included: { title: string; items: { title: string; body: string }[] }
-  /** Monthly figure from the client's lender. null = section hidden. */
-  financing: { headline: string; body: string } | null
-  review: { quote: string; name: string; detail: string | null; moreUrl: string | null } | null
+  /** Financing as the client's lender states it. null = section hidden. */
+  financing: { headline: string; body: string; points: string[]; footnote: string } | null
+  /** The client's own reviews, quoted word for word. null = section hidden. */
+  reviews: {
+    title: string
+    items: { quote: string; name: string; date: string; tag: string | null }[]
+  } | null
   owner: {
     title: string
     body: string
+    /** Short facts under the body, each one true and checkable. */
+    facts: string[]
     image: string
     imageAlt: string
+    imageCaption: string | null
     /** Owner video URL (blueprint §3.11, §5). null until recorded. */
     videoUrl: string | null
   }
