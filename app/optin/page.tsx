@@ -25,7 +25,7 @@
 // trains delivery on shops that fit.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { useState } from "react"
+import { useState, useSyncExternalStore } from "react"
 import Link from "next/link"
 import { motion, AnimatePresence } from "framer-motion"
 import { ArrowLeft, ArrowRight, Check, X } from "lucide-react"
@@ -38,44 +38,68 @@ declare global {
   interface Window { fbq?: (...args: unknown[]) => void }
 }
 
-// The mp4 in public/videos is 74 seconds. This one label drives the heading and
-// the player badge, so swapping in the longer cut means changing it once.
-
 // ── the two questions ───────────────────────────────────────────────────────
-type Choice = { value: string; label: string; hint?: string }
+// Set by Jonathan 2026-12-06. A solo operator or a shop under $250K a year is
+// out: the answer ends the quiz on the spot, and the browser remembers it, so
+// reloading the page or coming back later shows the same screen instead of a
+// fresh quiz to answer differently.
+type Choice = { value: string; label: string; hint?: string; disqualifies?: boolean }
 
-const BUSINESS_TYPES: Choice[] = [
-  { value: "showroom",     label: "Flooring showroom" },
-  { value: "shop-at-home", label: "Shop at home" },
-  { value: "contractor",   label: "Contractor" },
+const TEAM_SIZE: Choice[] = [
+  { value: "just-me",      label: "Just me", disqualifies: true },
+  { value: "subcontract",  label: "I sub-contract" },
+  { value: "2-3",          label: "2 to 3" },
+  { value: "3-5",          label: "3 to 5" },
+  { value: "5-10",         label: "5 to 10" },
+  { value: "10+",          label: "10+" },
 ]
 
-const CREW_SIZE: Choice[] = [
-  { value: "0-2", label: "0 to 2" },
-  { value: "3-5", label: "3 to 5" },
-  { value: "6+",  label: "6+" },
+const REVENUE: Choice[] = [
+  { value: "under-250k",   label: "Under $250K", disqualifies: true },
+  { value: "250k-500k",    label: "$250K to $500K" },
+  { value: "500k-1m",      label: "$500K to $1M" },
+  { value: "1m-3m",        label: "$1M to $3M" },
+  { value: "3m+",          label: "$3M+" },
 ]
 
 type Answers = {
-  businessType: string
-  crewSize: string
+  teamSize: string
+  revenue: string
 }
 
-const EMPTY: Answers = { businessType: "", crewSize: "" }
+const EMPTY: Answers = { teamSize: "", revenue: "" }
 
 const QUESTIONS: { key: keyof Answers; title: string; note?: string; choices: Choice[] }[] = [
-  { key: "businessType", title: "What type of flooring business do you run?", choices: BUSINESS_TYPES },
-  { key: "crewSize",     title: "What's your install crew size?",
-    note: "Crews of your own, not subs you call when something lands.", choices: CREW_SIZE },
+  { key: "teamSize", title: "What's your team size?", choices: TEAM_SIZE },
+  { key: "revenue",  title: "What's your annual revenue?",
+    note: "So we can tailor the demo to your level.", choices: REVENUE },
 ]
 
 const STEP_COUNT = QUESTIONS.length
 const CONTACT_STEP = STEP_COUNT
 
-// The quiz no longer screens anyone out, it tailors the demo. This stays as a
-// completeness guard so a half-filled state can never reach the calendar.
+function disqualifies(key: keyof Answers, value: string): boolean {
+  return QUESTIONS.find((q) => q.key === key)?.choices.find((c) => c.value === value)?.disqualifies === true
+}
+
 function isQualified(a: Answers): boolean {
-  return a.businessType !== "" && a.crewSize !== ""
+  return a.teamSize !== "" && a.revenue !== "" &&
+    !disqualifies("teamSize", a.teamSize) && !disqualifies("revenue", a.revenue)
+}
+
+// A disqualified answer is remembered in this browser (localStorage and a
+// one-year cookie), so the quiz doesn't come back on reload.
+const DQ_KEY = "fb_optin_dq"
+const noSubscribe = () => () => {}
+function readDq(): boolean {
+  try {
+    if (window.localStorage.getItem(DQ_KEY)) return true
+  } catch {}
+  return document.cookie.split("; ").some((c) => c.startsWith(`${DQ_KEY}=`))
+}
+function rememberDq(reason: string) {
+  try { window.localStorage.setItem(DQ_KEY, reason) } catch {}
+  document.cookie = `${DQ_KEY}=${encodeURIComponent(reason)}; max-age=31536000; path=/; samesite=lax`
 }
 
 export default function OptinPage() {
@@ -85,7 +109,9 @@ export default function OptinPage() {
   const [business, setBusiness] = useState("")
   const [phone, setPhone] = useState("")
   const [email, setEmail] = useState("")
-  const [result, setResult] = useState<"none" | "qualified" | "noqual">("none")
+  const [picked, setResult] = useState<"none" | "qualified" | "noqual">("none")
+  const dqEarlier = useSyncExternalStore(noSubscribe, readDq, () => false)
+  const result = dqEarlier ? "noqual" : picked
   const [sending, setSending] = useState(false)
 
   // Picking an option advances on its own. The small delay lets the selected
@@ -93,6 +119,12 @@ export default function OptinPage() {
   function pick(key: keyof Answers, value: string) {
     setA((prev) => ({ ...prev, [key]: value }))
     track("quiz_step", { step, step_key: key, value })
+    if (disqualifies(key, value)) {
+      rememberDq(`${key}:${value}`)
+      track("quiz_disqualified", { step_key: key, value })
+      window.setTimeout(() => setResult("noqual"), 180)
+      return
+    }
     window.setTimeout(() => setStep((s) => Math.min(s + 1, CONTACT_STEP)), 180)
   }
 
@@ -117,20 +149,20 @@ export default function OptinPage() {
           "optin-quiz",
           name,
           business.trim(),
-          `type: ${a.businessType}`,
-          `crew size: ${a.crewSize}`,
+          `team size: ${a.teamSize}`,
+          `revenue: ${a.revenue}`,
         ].join(" | "),
       }),
     }).catch(() => {})
 
     track("quiz_submit", {
       value: qualified ? "qualified" : "unqualified",
-      meta: { business_type: a.businessType, crew_size: a.crewSize },
+      meta: { team_size: a.teamSize, revenue: a.revenue },
     })
 
     if (qualified && typeof window !== "undefined" && typeof window.fbq === "function") {
       window.fbq("track", "Lead", { content_name: "optin-quiz" })
-      window.fbq("trackCustom", "QualifiedLead", { business_type: a.businessType, source: "optin-quiz" })
+      window.fbq("trackCustom", "QualifiedLead", { team_size: a.teamSize, revenue: a.revenue, source: "optin-quiz" })
     }
 
     setResult(qualified ? "qualified" : "noqual")
@@ -383,9 +415,8 @@ function ResultCard({ result }: { result: "qualified" | "noqual" }) {
           Thanks.
         </h3>
         <p className="mt-4 text-[16.5px] leading-relaxed" style={{ color: T.body }}>
-          Right now this is built for flooring showrooms and shop-at-home companies doing $500K+ with
-          their own crews and an ad budget of $1,800 a month. We&rsquo;ll keep your details and reach
-          out if that changes.
+          Right now this is built for flooring firms with their own team doing $250K or more a year,
+          so it isn&rsquo;t the right fit for you yet.
         </p>
       </motion.div>
     )
