@@ -114,6 +114,9 @@ export function isValidTimeZone(tz: string): boolean {
 // ── contact + appointment ────────────────────────────────────────────────────
 export type BookingInput = {
   firstName: string
+  lastName?: string | null
+  /** Which page booked: tags the contact and sets a new contact's source. */
+  from?: "book" | "optin"
   phone: string // E.164
   email: string
   revenue: RevenueOption
@@ -129,6 +132,7 @@ async function upsertContact(conn: GhlCalendarConn, b: BookingInput): Promise<st
   const body: Record<string, unknown> = {
     locationId: conn.location_id,
     firstName: b.firstName,
+    ...(b.lastName ? { lastName: b.lastName } : {}),
     phone: b.phone,
     email: b.email,
     timezone: b.timeZone,
@@ -162,11 +166,11 @@ async function upsertContact(conn: GhlCalendarConn, b: BookingInput): Promise<st
   const id = json.contact.id
   const h = { Authorization: `Bearer ${conn.api_key}`, Version: "2021-07-28", "Content-Type": "application/json" }
   // Adds the tag to his existing ones (this endpoint never removes any).
-  await fetch(`${GHL_BASE}/contacts/${id}/tags`, { method: "POST", headers: h, body: JSON.stringify({ tags: ["book-widget"] }) })
+  await fetch(`${GHL_BASE}/contacts/${id}/tags`, { method: "POST", headers: h, body: JSON.stringify({ tags: b.from === "optin" ? ["book-widget", "optin-booking"] : ["book-widget"] }) })
     .catch((err) => console.error("[book-widget] tag failed", err))
   // Source only for a brand-new contact: a lead from an ad keeps his ad as the source.
   if (json.new) {
-    await fetch(`${GHL_BASE}/contacts/${id}`, { method: "PUT", headers: h, body: JSON.stringify({ source: "fieldbuiltai.com/book" }) })
+    await fetch(`${GHL_BASE}/contacts/${id}`, { method: "PUT", headers: h, body: JSON.stringify({ source: b.from === "optin" ? "fieldbuiltai.com/optin" : "fieldbuiltai.com/book" }) })
       .catch((err) => console.error("[book-widget] source failed", err))
   }
   return id

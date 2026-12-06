@@ -238,7 +238,7 @@ function BackLink({ onClick, children }: { onClick: () => void; children: React.
 // Prefilled mode (the /optin page, 2026-12-06): the page has already asked the
 // questions and taken name, mobile and email, so the widget opens on the times
 // and books with one tap. `revenue` must be one of the /api/book options.
-export type BookingPrefill = { revenue: string; company: string; firstName: string; phone: string; email: string }
+export type BookingPrefill = { revenue: string; company: string; firstName: string; lastName?: string; phone: string; email: string }
 
 export function BookingWidget({ prefill }: { prefill?: BookingPrefill } = {}) {
   const [step, setStep] = useState<Step>(prefill ? "time" : "qualify")
@@ -358,6 +358,7 @@ export function BookingWidget({ prefill }: { prefill?: BookingPrefill } = {}) {
           noWebsite,
           company: noWebsite ? company : "",
           firstName,
+          ...(prefill ? { lastName: prefill.lastName ?? "", from: "optin" } : {}),
           phone,
           email,
           timeZone: tz,

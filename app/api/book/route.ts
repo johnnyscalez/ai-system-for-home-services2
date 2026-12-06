@@ -64,6 +64,8 @@ export async function POST(req: NextRequest) {
 
   const result = await bookWalkthrough({
     firstName,
+    lastName: str(body.lastName, 60) || null,
+    from: body.from === "optin" ? "optin" : "book",
     phone,
     email,
     revenue,

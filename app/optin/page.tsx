@@ -158,9 +158,15 @@ export default function OptinPage() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         first_name: name.split(/\s+/)[0] ?? name,
+        last_name: name.split(/\s+/).slice(1).join(" ") || undefined,
         phone,
         email,
         qualified,
+        source_tag: "optin-quiz",
+        company: business.trim(),
+        business_type: a.companyType,
+        team_size: a.teamSize,
+        revenue: a.revenue,
         vertical: "flooring",
         angle: [
           "optin-quiz",
@@ -244,6 +250,7 @@ export default function OptinPage() {
                 revenue: REVENUE_FOR_BOOKING[a.revenue] ?? "$201K-$500K",
                 company: business.trim(),
                 firstName: fullName.trim().split(/\s+/)[0] ?? fullName.trim(),
+                lastName: fullName.trim().split(/\s+/).slice(1).join(" "),
                 phone,
                 email: email.trim(),
               }} />
