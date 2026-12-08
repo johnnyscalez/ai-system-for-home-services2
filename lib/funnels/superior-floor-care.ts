@@ -1,4 +1,4 @@
-import type { FunnelConfig } from "./types"
+import { FUNNEL_ROOT_DOMAIN, type FunnelConfig } from "./types"
 
 // Superior Floor Care (Brian Loveless, Cincinnati). Built Dec 5, 2026, rebuilt Dec 6.
 //
@@ -46,9 +46,7 @@ const ZIP_TOWNS: Record<string, string> = {
 
 export const superiorFloorCare: FunnelConfig = {
   slug: "superior-floor-care",
-  // His main site (superiorfloorcareoh.com) stays with Town Square. Only this
-  // subdomain points here, through one CNAME record on his DNS.
-  domains: ["floors.superiorfloorcareoh.com"],
+  domains: [`superiorfloorcare.${FUNNEL_ROOT_DOMAIN}`],
   companyId: COMPANY_ID,
   businessName: "Superior Floor Care",
   ownerFirstName: "Brian",

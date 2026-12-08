@@ -50,12 +50,17 @@ export type QuizStep =
       zipTowns?: Record<string, string>
     }
 
+/** FieldBuilt's own domain for client homeowner pages. Each client gets
+    "<their name>.inhomeestimate.com" (one wildcard DNS record and one wildcard
+    Railway domain cover every client), so no client DNS is ever involved. */
+export const FUNNEL_ROOT_DOMAIN = "inhomeestimate.com"
+
 export type FunnelConfig = {
   slug: string
-  /** The client's own web addresses for this page, e.g. "floors.theirdomain.com".
-      Each one needs a CNAME to Railway (added on their DNS) and the same name
-      added as a custom domain in Railway. The page is still built and hosted
-      here; their domain only points at it. Lowercase, no protocol. */
+  /** Web addresses for this page, lowercase, no protocol. Normally one:
+      "<client>.inhomeestimate.com" (see FUNNEL_ROOT_DOMAIN). A client's own
+      domain can be added too, but it then needs a CNAME on their DNS and its own
+      Railway custom domain. */
   domains: string[]
   companyId: string
   businessName: string

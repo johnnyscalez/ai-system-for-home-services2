@@ -1,4 +1,4 @@
-import type { FunnelConfig } from "./types"
+import { FUNNEL_ROOT_DOMAIN, type FunnelConfig } from "./types"
 import { superiorFloorCare } from "./superior-floor-care"
 
 const FUNNELS: Record<string, FunnelConfig> = {
@@ -15,8 +15,15 @@ export function funnelForHost(host: string): FunnelConfig | null {
   return Object.values(FUNNELS).find((f) => f.domains.includes(h)) ?? null
 }
 
+/** True for inhomeestimate.com and any of its subdomains. */
+export function isFunnelRootHost(host: string): boolean {
+  const h = host.toLowerCase().replace(/:\d+$/, "")
+  return h === FUNNEL_ROOT_DOMAIN || h.endsWith(`.${FUNNEL_ROOT_DOMAIN}`)
+}
+
 export function funnelSlugs(): string[] {
   return Object.keys(FUNNELS)
 }
 
 export type { FunnelConfig, QuizStep, QuizOption } from "./types"
+export { FUNNEL_ROOT_DOMAIN } from "./types"

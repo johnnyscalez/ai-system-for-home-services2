@@ -1,6 +1,6 @@
 import { createServerClient } from "@supabase/ssr"
 import { NextResponse, type NextRequest } from "next/server"
-import { funnelForHost } from "@/lib/funnels"
+import { funnelForHost, isFunnelRootHost } from "@/lib/funnels"
 
 // One address for the whole site. Login cookies belong to the exact host they
 // were set on, so a person signed in on www.fieldbuiltai.com has no session on
@@ -24,8 +24,9 @@ function canonicalHostRedirect(request: NextRequest): NextResponse | null {
   )
 }
 
-// A client's own address for their homeowner page (e.g.
-// floors.superiorfloorcareoh.com, a CNAME on their DNS pointing to Railway).
+// A client's homeowner page on its own address, normally
+// "<client>.inhomeestimate.com" (FieldBuilt's funnel domain, one wildcard
+// record pointing to Railway).
 // "/" shows their page and "/thanks" their thank-you page, while the address
 // bar keeps their domain. Only what the page itself needs loads on that host;
 // anything else (dashboard, login, our marketing site) goes back to "/".
@@ -33,7 +34,14 @@ function clientFunnelHost(request: NextRequest): NextResponse | null {
   const host = (request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? "")
     .split(",")[0].trim()
   const funnel = funnelForHost(host)
-  if (!funnel) return null
+  if (!funnel) {
+    // The funnel domain itself, or a name no client uses: never show
+    // FieldBuilt's own site to a homeowner there.
+    if (isFunnelRootHost(host)) {
+      return new NextResponse("Page not found.", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } })
+    }
+    return null
+  }
   const path = request.nextUrl.pathname
   if (path === "/" || path === "/thanks") {
     const url = request.nextUrl.clone()
