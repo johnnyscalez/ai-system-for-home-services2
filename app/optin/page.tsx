@@ -86,10 +86,10 @@ const REVENUE_FOR_BOOKING: Record<string, string> = {
 }
 
 const QUESTIONS: { key: keyof Answers; title: string; note?: string; choices: Choice[] }[] = [
+  { key: "companyType", title: "What best describes your company?", choices: COMPANY_TYPE },
   { key: "teamSize", title: "What's your team size?", choices: TEAM_SIZE },
   { key: "revenue",  title: "What's your annual revenue?",
     note: "So we can tailor the demo to your level.", choices: REVENUE },
-  { key: "companyType", title: "What best describes your company?", choices: COMPANY_TYPE },
 ]
 
 const STEP_COUNT = QUESTIONS.length
