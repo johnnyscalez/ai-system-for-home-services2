@@ -46,6 +46,9 @@ const ZIP_TOWNS: Record<string, string> = {
 
 export const superiorFloorCare: FunnelConfig = {
   slug: "superior-floor-care",
+  // His main site (superiorfloorcareoh.com) stays with Town Square. Only this
+  // subdomain points here, through one CNAME record on his DNS.
+  domains: ["floors.superiorfloorcareoh.com"],
   companyId: COMPANY_ID,
   businessName: "Superior Floor Care",
   ownerFirstName: "Brian",

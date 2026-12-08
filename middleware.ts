@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr"
 import { NextResponse, type NextRequest } from "next/server"
+import { funnelForHost } from "@/lib/funnels"
 
 // One address for the whole site. Login cookies belong to the exact host they
 // were set on, so a person signed in on www.fieldbuiltai.com has no session on
@@ -23,9 +24,44 @@ function canonicalHostRedirect(request: NextRequest): NextResponse | null {
   )
 }
 
+// A client's own address for their homeowner page (e.g.
+// floors.superiorfloorcareoh.com, a CNAME on their DNS pointing to Railway).
+// "/" shows their page and "/thanks" their thank-you page, while the address
+// bar keeps their domain. Only what the page itself needs loads on that host;
+// anything else (dashboard, login, our marketing site) goes back to "/".
+function clientFunnelHost(request: NextRequest): NextResponse | null {
+  const host = (request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? "")
+    .split(",")[0].trim()
+  const funnel = funnelForHost(host)
+  if (!funnel) return null
+  const path = request.nextUrl.pathname
+  if (path === "/" || path === "/thanks") {
+    const url = request.nextUrl.clone()
+    url.pathname = path === "/" ? `/f/${funnel.slug}` : `/f/${funnel.slug}/thanks`
+    return NextResponse.rewrite(url)
+  }
+  const allowed =
+    path === `/f/${funnel.slug}` ||
+    path.startsWith(`/f/${funnel.slug}/`) ||
+    path === `/api/funnel/${funnel.slug}` ||
+    path.startsWith("/_next/") ||
+    path.startsWith("/funnels/") ||
+    path.startsWith(`/legal/${funnel.companyId}/`) ||
+    path === "/api/webhooks/lead" ||
+    path === "/favicon.ico" ||
+    /\.(png|jpe?g|svg|gif|webp|avif|ico|woff2?|ttf|txt|xml)$/i.test(path)
+  if (allowed) return NextResponse.next()
+  const home = request.nextUrl.clone()
+  home.pathname = "/"
+  home.search = ""
+  return NextResponse.redirect(home)
+}
+
 export async function middleware(request: NextRequest) {
   const toCanonical = canonicalHostRedirect(request)
   if (toCanonical) return toCanonical
+  const clientFunnel = clientFunnelHost(request)
+  if (clientFunnel) return clientFunnel
 
   if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
     return NextResponse.next()

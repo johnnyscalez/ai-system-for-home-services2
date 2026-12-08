@@ -52,6 +52,11 @@ export type QuizStep =
 
 export type FunnelConfig = {
   slug: string
+  /** The client's own web addresses for this page, e.g. "floors.theirdomain.com".
+      Each one needs a CNAME to Railway (added on their DNS) and the same name
+      added as a custom domain in Railway. The page is still built and hosted
+      here; their domain only points at it. Lowercase, no protocol. */
+  domains: string[]
   companyId: string
   businessName: string
   ownerFirstName: string

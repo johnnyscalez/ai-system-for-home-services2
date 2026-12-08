@@ -124,7 +124,9 @@ export function EstimatorQuiz({ funnel, serviceZips }: { funnel: FunnelConfig; s
       try {
         sessionStorage.setItem(`funnel:${funnel.slug}:name`, firstName.trim())
       } catch {}
-      router.push(`/f/${funnel.slug}/thanks${dry}`)
+      // On the client's own domain the page lives at "/", so its thank-you page is "/thanks".
+      const onClientDomain = !window.location.pathname.startsWith("/f/")
+      router.push(onClientDomain ? `/thanks${dry}` : `/f/${funnel.slug}/thanks${dry}`)
     } catch (err) {
       setSending(false)
       setError(
