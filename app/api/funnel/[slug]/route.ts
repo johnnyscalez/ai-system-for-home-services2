@@ -79,7 +79,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
     return NextResponse.json({ error: "Something went wrong on our side." }, { status: 500 })
   }
 
-  const target = new URL("/api/webhooks/lead", req.nextUrl.origin)
+  // Behind Railway's proxy req.nextUrl.origin is the container's internal
+  // address (https://localhost:8080), which the server can't reach, so every
+  // submit failed with "fetch failed". Use the public app address instead; it
+  // also works when the page is served on a client funnel domain.
+  const target = new URL("/api/webhooks/lead", process.env.NEXT_PUBLIC_APP_URL || req.nextUrl.origin)
   // ?dry_run=1 maps the lead without creating it or texting anyone (for testing).
   if (req.nextUrl.searchParams.get("dry_run") === "1") target.searchParams.set("dry_run", "1")
 
