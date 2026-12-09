@@ -317,7 +317,7 @@ export function FunnelPage({ funnel, serviceZips }: { funnel: FunnelConfig; serv
             <p className="mt-2">
               <a href={`/legal/${f.companyId}/privacy`} className="hover:text-white">Privacy</a>
               {"  ·  "}
-              <a href={`/legal/${f.companyId}/terms`} className="hover:text-white">Messaging terms</a>
+              <a href={`/legal/${f.companyId}/terms`} className="hover:text-white">Terms</a>
             </p>
           </div>
         </div>

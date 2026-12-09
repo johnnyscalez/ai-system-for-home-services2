@@ -387,7 +387,7 @@ export function EstimatorQuiz({ funnel, serviceZips }: { funnel: FunnelConfig; s
               </a>{" "}
               ·{" "}
               <a className="underline" href={`/legal/${funnel.companyId}/terms`} target="_blank" rel="noopener">
-                Messaging terms
+                Terms
               </a>
             </p>
           </form>
