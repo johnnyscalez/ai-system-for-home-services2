@@ -108,16 +108,16 @@ export function ThanksView({ funnel: f }: { funnel: FunnelConfig }) {
             .
           </p>
 
-          {f.beforeAfter?.items[0] ? (
+          {f.work?.featured[0] ? (
             <figure className="mt-12">
               <p className="text-[13px] font-semibold text-[var(--gold)]">While you wait: one of {f.ownerFirstName}&rsquo;s jobs</p>
               <div
                 className="relative mt-3 overflow-hidden rounded-[10px] bg-white/[0.06]"
-                style={{ aspectRatio: `${f.beforeAfter.items[0].w} / ${f.beforeAfter.items[0].h}` }}
+                style={{ aspectRatio: `${f.work.featured[0].w} / ${f.work.featured[0].h}` }}
               >
-                <Image src={f.beforeAfter.items[0].src} alt={f.beforeAfter.items[0].alt} fill sizes="(min-width: 640px) 580px, 100vw" className="object-cover" />
+                <Image src={f.work.featured[0].src} alt={f.work.featured[0].alt} fill sizes="(min-width: 640px) 580px, 100vw" className="object-cover" />
               </div>
-              <figcaption className="mt-2 text-[14px] text-white/70">{f.beforeAfter.items[0].caption}</figcaption>
+              <figcaption className="mt-2 text-[14px] text-white/70">{f.work.featured[0].caption}</figcaption>
             </figure>
           ) : null}
 

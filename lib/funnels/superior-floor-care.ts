@@ -12,13 +12,13 @@ import { FUNNEL_ROOT_DOMAIN, type FunnelConfig } from "./types"
 //     5.0 from 9 reviews, all 5 stars. Reviews are quoted word for word, some
 //     cut short, never reworded. Photos are the ones posted there by the
 //     business itself, including the two before/after pictures and the
-//     Enhancify financing flyer the financing block is taken from.
+//     Enhancify financing flyer the financing FAQ answer is taken from.
 //
 // Funnel type D (estimator quiz), shop type "premium / shop-at-home": the offer
 // is his own, free measure + 10% off + free tear-out on projects over 500 sq ft.
 //
 // Still NOT on the page because Brian hasn't given it to us:
-//   - a photo or video of Brian           → owner block shows his showroom
+//   - a photo or video of Brian           (owner block removed Dec 9 anyway)
 //   - a monthly payment figure            → financing says what his flyer says
 //   - the town of each reviewer           → reviews show name and date only
 // No prices anywhere: playbook rule (no pricing on flooring pages) and Brian's
@@ -71,7 +71,11 @@ export const superiorFloorCare: FunnelConfig = {
       "On projects over 500\u00a0sq\u00a0ft. Brian, the owner, brings samples to your home for a free measure. Monthly payments available.",
     quizNote: "takes 30 seconds",
   },
-  trust: ["30 years laying floors", "Licensed and insured", "Lifetime workmanship warranty"],
+  trust: [
+    { icon: "years", text: "30 years laying floors" },
+    { icon: "shield", text: "Licensed and insured" },
+    { icon: "warranty", text: "Lifetime workmanship warranty" },
+  ],
   rating: { score: "5.0", count: 9, source: "Google", allFiveStar: true, url: "https://maps.app.goo.gl/wYaHd6zvuGwhLrSaA" },
 
   quiz: {
@@ -182,37 +186,35 @@ export const superiorFloorCare: FunnelConfig = {
     },
   },
 
-  beforeAfter: {
-    title: "Before and after",
-    intro: "Brian's own jobs. The same boards, sanded down and refinished.",
-    items: [
+  // One "Our work" section (Jonathan, Dec 9, 2026): the before/afters on top,
+  // then every job photo. All are Brian's own jobs (his iCloud photos, texts and
+  // Google profile), the same jobs as his project clips.
+  work: {
+    title: "Our work",
+    featured: [
       { src: `${IMG}/ba-refinish-1.jpg`, alt: "Before and after: a worn, scratched oak floor on the left, the same floor refinished to a deep gloss on the right", caption: "Worn oak, sanded and refinished", w: 1200, h: 800 },
       { src: `${IMG}/ba-refinish-2.jpg`, alt: "Before and after: a faded hardwood floor on the left, the same room with a rich dark finish on the right", caption: "Faded hardwood, brought back with a new stain", w: 1341, h: 1341 },
     ],
-  },
-  jobs: {
-    title: "Floors Brian has laid",
+    // 10 photos so the grid fills evenly: 5 across on desktop, 2 on phones.
+    // job-room.jpg (500px, too soft) is left out.
     photos: [
-      { src: `${IMG}/job-kitchen-oak.jpg`, alt: "Dark oak hardwood floor running from a hall into a white kitchen", caption: "Oak hardwood, kitchen and hall", w: 1050, h: 1400 },
-      { src: `${IMG}/job-herringbone.jpg`, alt: "Hardwood floor laid in a herringbone pattern", caption: "Herringbone", w: 1050, h: 1400 },
-      { src: `${IMG}/job-stairs-iron.jpg`, alt: "Hardwood stair treads with white risers and an iron railing", caption: "Hardwood stairs, white risers", w: 1050, h: 1400 },
-      { src: `${IMG}/job-inlay.jpg`, alt: "Light hardwood floor with a dark border inlay around a bay window", caption: "Hardwood with a border inlay", w: 1060, h: 1413 },
-      { src: `${IMG}/job-living-refinished.jpg`, alt: "Glossy refinished oak floor in a living room with a brick fireplace", caption: "Refinished oak, living room", w: 1050, h: 1400 },
-      { src: `${IMG}/job-carpet-stairs.jpg`, alt: "Gray carpet fitted on a staircase with black railings", caption: "Carpet on the stairs", w: 1050, h: 1400 },
-      { src: `${IMG}/job-wide-plank.jpg`, alt: "Light wide-plank floor in an empty room", caption: "Wide plank, light finish", w: 1050, h: 1400 },
-      { src: `${IMG}/mid-refinish.jpg`, alt: "A hardwood floor mid-job: bare sanded oak in front and dark stained floor behind", caption: "Mid-job: bare oak in front, stained floor behind", w: 1050, h: 1400 },
+      { src: `${IMG}/job-kitchen-oak.jpg`, alt: "Dark oak hardwood floor running from a hall into a white kitchen", w: 1050, h: 1400 },
+      { src: `${IMG}/job-herringbone.jpg`, alt: "Hardwood floor laid in a herringbone pattern", w: 1050, h: 1400 },
+      { src: `${IMG}/job-stairs-iron.jpg`, alt: "Hardwood stair treads with white risers and an iron railing", w: 1050, h: 1400 },
+      { src: `${IMG}/job-inlay.jpg`, alt: "Light hardwood floor with a dark border inlay around a bay window", w: 1060, h: 1413 },
+      { src: `${IMG}/job-living-refinished.jpg`, alt: "Glossy refinished oak floor in a living room with a brick fireplace", w: 1050, h: 1400 },
+      { src: `${IMG}/job-stairs.jpg`, alt: "Oak winder stair treads with white risers", w: 1070, h: 1427 },
+      { src: `${IMG}/job-bedroom-hardwood.jpg`, alt: "Dark stained hardwood floor in a bedroom", w: 1400, h: 1050 },
+      { src: `${IMG}/job-wide-plank.jpg`, alt: "Light wide-plank floor in an empty room", w: 1050, h: 1400 },
+      { src: `${IMG}/job-carpet-stairs.jpg`, alt: "Gray carpet fitted on a staircase with black railings", w: 1050, h: 1400 },
+      { src: `${IMG}/mid-refinish.jpg`, alt: "A hardwood floor mid-job: bare sanded oak in front and dark stained floor behind", w: 1050, h: 1400 },
     ],
   },
-  samples: {
-    title: "You don't drive to the showroom. It comes to you.",
-    body: "Brian keeps a showroom on Spartan Drive in Cincinnati, and you never have to set foot in it. He brings sample boards to your measure, so you see them next to your own walls, in your own light.",
-    brandsLabel: "Brands he carries include",
-    brands: ["Mullican hardwood", "Somerset hardwood", "Tarkett luxury vinyl"],
-    photos: [
-      { src: `${IMG}/showroom-hardwood.jpg`, alt: "Hardwood sample displays in the Superior Floor Care showroom", caption: "Brian's showroom, 10265 Spartan Dr", w: 1400, h: 1400 },
-      { src: `${IMG}/stain-samples.jpg`, alt: "Three stain colors tested side by side on a sanded hardwood floor", caption: "Refinishing: stain colors tested on the customer's own floor", w: 1050, h: 1400 },
-    ],
-  },
+  // Removed from the page Dec 9, 2026 (Jonathan): the showroom block, the
+  // comparison, "Every install includes" with financing, and the owner block.
+  // The page is now: headline + quiz, trust badges + Google reviews, our work,
+  // more reviews, FAQ. Financing is still answered in the FAQ.
+  samples: null,
   afterOptIn: {
     steps: [
       { title: "A text in under a minute", body: "Two real times for your measure. Pick one, done. No phone tag." },
@@ -220,35 +222,9 @@ export const superiorFloorCare: FunnelConfig = {
       { title: "One written quote", body: "Everything spelled out before any work starts. No pressure to sign on the spot." },
     ],
   },
-  comparison: {
-    title: "A floor store, or Brian at your kitchen table",
-    left: "Typical floor store",
-    right: "Superior Floor Care",
-    rows: [
-      { topic: "Samples", left: "Under store lights", right: "In your home, in your light" },
-      { topic: "Who you talk to", left: "Whoever is on the floor that day", right: "Brian, the owner, 30 years in" },
-      { topic: "Your old floor", left: "Often your problem", right: "Torn out and hauled away" },
-      { topic: "The subfloor", left: "A surprise on install day", right: "Checked at the measure" },
-      { topic: "The quote", left: "A ballpark", right: "One written quote" },
-    ],
-  },
-  included: {
-    title: "Every install includes",
-    items: [
-      { title: "Tear-out and haul-away", body: "Your old floor leaves with us. Free on projects over 500\u00a0sq\u00a0ft." },
-      { title: "Subfloor checked and fixed", body: "Problems found at the measure are fixed before a single board goes down." },
-      { title: "Lifetime workmanship warranty", body: "On every install, from a licensed and insured company." },
-      { title: "A start date in 2 to 3 weeks", body: "Most installs start within 2 to 3 weeks of signing." },
-    ],
-  },
-  // From the Enhancify flyer Superior Floor Care posted on its Google profile.
-  // No monthly figure: he hasn't given one, so none is shown.
-  financing: {
-    headline: "Pay monthly if you'd rather",
-    body: "Superior Floor Care offers financing through Enhancify, so a big project can be a monthly payment instead of one check.",
-    points: ["0% APR promotional financing available", "60-second application", "Soft credit pull available"],
-    footnote: "Financing is provided through Enhancify and its lenders, and is subject to credit approval. Ask for the details at your measure.",
-  },
+  comparison: null,
+  included: null,
+  financing: null,
   reviews: {
     title: "What Brian's customers say",
     bandCount: 4,
@@ -308,15 +284,7 @@ export const superiorFloorCare: FunnelConfig = {
       },
     ],
   },
-  owner: {
-    title: "Brian does every measure himself",
-    body: "Superior Floor Care is owner-operated. For 30 years Brian Loveless has measured, installed and refinished floors around Cincinnati, from historic homes to new builds. Book a measure and he is the one who shows up.",
-    facts: ["30 years in the trade", "Licensed and insured", "Showroom at 10265 Spartan Dr, Cincinnati"],
-    image: `${IMG}/showroom-vinyl.jpg`,
-    imageAlt: "Vinyl and laminate sample displays inside the Superior Floor Care showroom",
-    imageCaption: "Inside Brian's showroom on Spartan Drive",
-    videoUrl: null,
-  },
+  owner: null,
   faq: [
     { q: "Is the measure really free?", a: "Yes. No cost and no obligation. Brian measures, checks the subfloor, shows you samples and leaves you one written quote. It takes about an hour, on a weekday, and is booked at least 2 days ahead." },
     { q: "What will my floors cost?", a: "It depends on the floor you pick, the size of the area and the shape your subfloor is in. That's why Brian measures first: you get one written number instead of a guess." },

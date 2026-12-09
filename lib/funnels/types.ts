@@ -3,13 +3,17 @@
 // The page structure is fixed by the flooring playbook's funnel blueprint
 // (ai agent for fieldbuilt/flooring-playbook/knowledge/10-funnel-blueprint.md):
 // offer headline, quiz question 1 above the fold, trust next to the quiz, real
-// jobs, "what happens next", comparison, what's included, review, owner, FAQ,
-// with the quiz button repeated. Everything client-specific lives in the config,
+// jobs, reviews, FAQ, with the quiz button repeated. Comparison, what's
+// included, financing, the showroom and the owner block are optional. Everything client-specific lives in the config,
 // never in the shared components (CLAUDE.md: no client copy in shared code).
 //
 // Every claim in a config must come from the client's onboarding or be approved
 // by them. A missing fact stays missing (null) and its section does not render:
 // never fill a gap with an invented rating, price, review or deadline.
+
+export type TrustIcon = "years" | "shield" | "warranty"
+
+export type WorkPhoto = { src: string; alt: string; w: number; h: number }
 
 export type QuizOption = { value: string; label: string; hint?: string }
 
@@ -83,7 +87,9 @@ export type FunnelConfig = {
     subline: string
     quizNote: string
   }
-  trust: string[]
+  /** Trust badges, shown as a strip right above the Google rating (or above
+      the work section when there's no rating). Short: three or fewer words each. */
+  trust: { icon: TrustIcon; text: string }[]
   /** The client's own public rating. null = no stars anywhere on the page. */
   rating: { score: string; count: number; source: string; allFiveStar: boolean; url: string | null } | null
 
@@ -103,13 +109,14 @@ export type FunnelConfig = {
     formId: string
   }
 
-  /** Before/after pictures of the client's own jobs (blueprint §3.5). Never stock. */
-  beforeAfter: {
+  /** "Our work": the client's own jobs, one section (blueprint §3.5). Never stock.
+      `featured` (before/afters) show large at the top, `photos` fill a grid
+      below at their own shape. Photos carry no captions: the pictures speak. */
+  work: {
     title: string
-    intro: string
-    items: { src: string; alt: string; caption: string; w: number; h: number }[]
+    featured: (WorkPhoto & { caption: string })[]
+    photos: WorkPhoto[]
   } | null
-  jobs: { title: string; photos: { src: string; alt: string; caption: string; w: number; h: number }[] } | null
   /** "The showroom comes to you": the client's own sample displays. null = hidden. */
   samples: {
     title: string
@@ -125,13 +132,15 @@ export type FunnelConfig = {
   afterOptIn: {
     steps: { title: string; body: string }[]
   }
+  /** null = section hidden (Superior Floor Care: removed Dec 9, 2026). */
   comparison: {
     title: string
     left: string
     right: string
     rows: { topic: string; left: string; right: string }[]
-  }
-  included: { title: string; items: { title: string; body: string }[] }
+  } | null
+  /** null = section hidden. */
+  included: { title: string; items: { title: string; body: string }[] } | null
   /** Financing as the client's lender states it. null = section hidden. */
   financing: { headline: string; body: string; points: string[]; footnote: string } | null
   /** The client's own reviews, quoted word for word. null = section hidden. */
@@ -152,7 +161,7 @@ export type FunnelConfig = {
     imageCaption: string | null
     /** Owner video URL (blueprint §3.11, §5). null until recorded. */
     videoUrl: string | null
-  }
+  } | null
   faq: { q: string; a: string }[]
   closing: { title: string; body: string; button: string }
   thanks: {

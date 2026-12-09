@@ -6,14 +6,12 @@ import { PlankFloor } from "./PlankFloor"
 import { StickyQuizBar } from "./StickyQuizBar"
 import "./funnel.css"
 
-// Section order follows the flooring playbook's funnel blueprint §3 and the
-// whiteboard's 13 page blocks: offer headline + quiz + trust above the fold,
-// then the Google rating band, before/afters and real jobs, the showroom that comes
-// to you, the store comparison, what's included, financing, reviews, the owner
-// and the FAQ, with the quiz button repeated every two or three sections.
-// Each block answers one of the homeowner's four fears (price, hassle,
-// distrust, putting it off). Blocks whose facts the client hasn't given us
-// (rating, financing, reviews, before/afters) don't render.
+// Section order (Jonathan, Dec 9, 2026): offer headline + quiz above the
+// fold, then the trust badges and the Google rating band, the client's work
+// (before/afters + job photos in one section), the rest of the reviews and the
+// FAQ. The showroom, comparison, what's-included/financing and owner blocks
+// still exist for clients who want them, but render only when their config
+// isn't null. Blocks whose facts the client hasn't given us don't render.
 //
 // Never on this page: a "what happens after you tap" / "how it works" block.
 // The next steps belong on the thank-you page, after the opt-in (Jonathan,
@@ -54,52 +52,42 @@ export function FunnelPage({ funnel, serviceZips }: { funnel: FunnelConfig; serv
           <div className="mt-5 sm:mt-7">
             <EstimatorQuiz funnel={f} serviceZips={serviceZips} />
           </div>
-          <ul className="mt-5 flex flex-wrap justify-center gap-x-5 gap-y-2 text-[13px] leading-snug text-white/85 sm:gap-x-7 sm:text-[14px]">
-            {f.trust.map((t) => (
-              <li key={t} className="flex items-start gap-2 whitespace-nowrap">
-                <BoardMark className="mt-[4px] shrink-0 text-[var(--gold)]" />
-                {t}
-              </li>
-            ))}
-          </ul>
           </div>
         </div>
       </header>
 
       <main>
-        {/* ── Google rating band, right under the quiz ──────────────── */}
-        {f.rating ? <ReviewBand funnel={f} /> : null}
-
-        {/* ── Before and after ──────────────────────────────────────── */}
-        {f.beforeAfter ? (
-          <section className="mx-auto max-w-[1120px] px-4 pt-14 sm:px-6 sm:pt-20">
-            <h2 className={H2}>{f.beforeAfter.title}</h2>
-            <p className="mt-2 max-w-[560px] text-[17px] leading-relaxed text-[var(--ink-2)]">{f.beforeAfter.intro}</p>
-            <div className="mt-6 grid gap-5 sm:flex sm:gap-5">
-              {f.beforeAfter.items.map((it) => (
-                <figure key={it.src} className="min-w-0" style={{ flex: `${it.w / it.h} 1 0%` }}>
-                  <div className="relative overflow-hidden rounded-[8px] bg-[var(--oak-tint)]" style={{ aspectRatio: `${it.w} / ${it.h}` }}>
-                    <Image src={it.src} alt={it.alt} fill sizes="(min-width: 640px) 560px, 100vw" className="object-cover" />
-                  </div>
-                  <figcaption className="mt-2 text-[15px] text-[var(--ink-2)]">{it.caption}</figcaption>
-                </figure>
-              ))}
+        {/* ── Trust badges + Google rating band, right under the quiz ── */}
+        {f.rating ? (
+          <ReviewBand funnel={f} />
+        ) : f.trust.length ? (
+          <section className="border-b border-[var(--chalk)] bg-[var(--oak-tint)]">
+            <div className="mx-auto max-w-[1120px] px-4 py-8 sm:px-6">
+              <TrustStrip items={f.trust} />
             </div>
           </section>
         ) : null}
 
-        {/* ── Real jobs ─────────────────────────────────────────────── */}
-        {f.jobs ? (
+        {/* ── Our work: before/afters on top, then every job photo ───── */}
+        {f.work ? (
           <section className="mx-auto max-w-[1120px] px-4 pt-14 sm:px-6 sm:pt-20">
-            <h2 className={H2}>{f.jobs.title}</h2>
-            <div className="-mx-4 mt-6 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 sm:mx-0 sm:grid sm:grid-cols-4 sm:gap-x-4 sm:gap-y-7 sm:overflow-visible sm:px-0">
-              {f.jobs.photos.map((p) => (
-                <figure key={p.src} className="w-[68%] shrink-0 snap-start sm:w-auto">
-                  <div className="relative aspect-[3/4] overflow-hidden rounded-[8px] bg-[var(--oak-tint)]">
-                    <Image src={p.src} alt={p.alt} fill sizes="(min-width: 640px) 270px, 68vw" className="object-cover" />
-                  </div>
-                  <figcaption className="mt-2 text-[15px] leading-snug text-[var(--ink-2)]">{p.caption}</figcaption>
-                </figure>
+            <h2 className={H2}>{f.work.title}</h2>
+            {f.work.featured.length ? (
+              <div className="mt-6 grid gap-3 sm:flex sm:gap-4">
+                {f.work.featured.map((it) => (
+                  <figure key={it.src} className="min-w-0" style={{ flex: `${it.w / it.h} 1 0%` }}>
+                    <div className="relative overflow-hidden rounded-[8px] bg-[var(--oak-tint)]" style={{ aspectRatio: `${it.w} / ${it.h}` }}>
+                      <Image src={it.src} alt={it.alt} fill sizes="(min-width: 640px) 560px, 100vw" className="object-cover" />
+                    </div>
+                  </figure>
+                ))}
+              </div>
+            ) : null}
+            <div className="mt-3 grid grid-cols-2 gap-3 sm:mt-4 sm:grid-cols-5 sm:gap-4">
+              {f.work.photos.map((p) => (
+                <div key={p.src} className="relative aspect-[3/4] overflow-hidden rounded-[8px] bg-[var(--oak-tint)]">
+                  <Image src={p.src} alt={p.alt} fill sizes="(min-width: 640px) 216px, 50vw" className="object-cover" />
+                </div>
               ))}
             </div>
             <QuizButton label={f.closing.button} />
@@ -138,14 +126,15 @@ export function FunnelPage({ funnel, serviceZips }: { funnel: FunnelConfig; serv
         ) : null}
 
         {/* ── Comparison ────────────────────────────────────────────── */}
+        {f.comparison ? (
         <section className="funnel-grain funnel-dark mt-16 bg-[var(--walnut)] text-white sm:mt-24">
           <div className="mx-auto max-w-[1120px] px-4 py-16 sm:px-6 sm:py-20">
             <h2 className={`${H2} max-w-[760px] text-balance`}>{f.comparison.title}</h2>
             <div role="table" aria-label={f.comparison.title} className="mt-8">
               <div role="row" className="hidden grid-cols-[180px_1fr_1fr] gap-6 pb-3 text-[14px] sm:grid">
                 <span role="columnheader" />
-                <span role="columnheader" className="text-white/60">{f.comparison.left}</span>
-                <span role="columnheader" className="font-semibold text-[var(--gold)]">{f.comparison.right}</span>
+                <span role="columnheader" className="text-white/60">{f.comparison!.left}</span>
+                <span role="columnheader" className="font-semibold text-[var(--gold)]">{f.comparison!.right}</span>
               </div>
               {f.comparison.rows.map((r) => (
                 <div
@@ -157,11 +146,11 @@ export function FunnelPage({ funnel, serviceZips }: { funnel: FunnelConfig; serv
                     {r.topic}
                   </span>
                   <span role="cell" className="text-[16px] text-white/60">
-                    <span className="sr-only">{f.comparison.left}: </span>
+                    <span className="sr-only">{f.comparison!.left}: </span>
                     {r.left}
                   </span>
                   <span role="cell" className="text-[16px] font-semibold">
-                    <span className="sr-only">{f.comparison.right}: </span>
+                    <span className="sr-only">{f.comparison!.right}: </span>
                     {r.right}
                   </span>
                 </div>
@@ -169,9 +158,13 @@ export function FunnelPage({ funnel, serviceZips }: { funnel: FunnelConfig; serv
             </div>
           </div>
         </section>
+        ) : null}
 
         {/* ── What's included + financing ───────────────────────────── */}
+        {f.included || f.financing ? (
         <section className="mx-auto max-w-[1120px] px-4 pt-16 sm:px-6 sm:pt-24">
+          {f.included ? (
+          <>
           <h2 className={H2}>{f.included.title}</h2>
           <ul className="mt-7 grid gap-x-10 gap-y-7 sm:grid-cols-2">
             {f.included.items.map((it) => (
@@ -184,6 +177,8 @@ export function FunnelPage({ funnel, serviceZips }: { funnel: FunnelConfig; serv
               </li>
             ))}
           </ul>
+          </>
+          ) : null}
 
           {f.financing ? (
             <div className="mt-12 rounded-[10px] bg-[var(--oak-tint)] p-6 sm:p-8">
@@ -206,6 +201,7 @@ export function FunnelPage({ funnel, serviceZips }: { funnel: FunnelConfig; serv
           ) : null}
           <QuizButton label={f.closing.button} />
         </section>
+        ) : null}
 
         {/* ── Reviews ───────────────────────────────────────────────── */}
         {f.reviews ? (
@@ -233,6 +229,7 @@ export function FunnelPage({ funnel, serviceZips }: { funnel: FunnelConfig; serv
         ) : null}
 
         {/* ── Owner ─────────────────────────────────────────────────── */}
+        {f.owner ? (
         <section className="mx-auto max-w-[1120px] px-4 pt-16 sm:px-6 sm:pt-24">
           <div className="grid items-center gap-8 md:grid-cols-[1.1fr_1fr] md:gap-14">
             <figure>
@@ -262,6 +259,7 @@ export function FunnelPage({ funnel, serviceZips }: { funnel: FunnelConfig; serv
             </div>
           </div>
         </section>
+        ) : null}
 
         {/* ── FAQ ───────────────────────────────────────────────────── */}
         <section className="mx-auto max-w-[1120px] px-4 pb-16 pt-16 sm:px-6 sm:pb-24 sm:pt-24">
@@ -346,6 +344,7 @@ function ReviewBand({ funnel: f }: { funnel: FunnelConfig }) {
   return (
     <section aria-label={`${r.score} stars on ${r.source}`} className="border-b border-[var(--chalk)] bg-[var(--oak-tint)]">
       <div className="mx-auto max-w-[1120px] px-4 pb-10 pt-9 sm:px-6 sm:pb-12 sm:pt-11">
+        {f.trust.length ? <TrustStrip items={f.trust} className="mb-7 sm:mb-8" /> : null}
         <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-3 text-center sm:justify-start sm:text-left">
           <div className="flex items-center gap-3 rounded-[12px] bg-white px-4 py-3 shadow-[0_1px_3px_rgba(36,24,17,0.12)]">
             <GoogleG size={30} />
@@ -384,6 +383,53 @@ function ReviewBand({ funnel: f }: { funnel: FunnelConfig }) {
         ) : null}
       </div>
     </section>
+  )
+}
+
+// The trust badges: one white strip, the client's checkable facts side by side
+// with a mark each. Stacked icon-over-text on phones so all three fit one row.
+function TrustStrip({ items, className = "" }: { items: FunnelConfig["trust"]; className?: string }) {
+  return (
+    <ul
+      className={`grid divide-x divide-[var(--chalk)] rounded-[12px] bg-white py-4 shadow-[0_1px_3px_rgba(36,24,17,0.12)] sm:py-5 ${className}`}
+      style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}
+    >
+      {items.map((t) => (
+        <li key={t.text} className="flex flex-col items-center gap-2 px-2 text-center sm:flex-row sm:justify-center sm:gap-3 sm:px-4 sm:text-left">
+          <TrustMark icon={t.icon} />
+          <span className="text-balance text-[14px] font-semibold leading-tight sm:text-[16px]">{t.text}</span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function TrustMark({ icon }: { icon: FunnelConfig["trust"][number]["icon"] }) {
+  const common = { width: 28, height: 28, viewBox: "0 0 28 28", "aria-hidden": true, className: "shrink-0 text-[var(--ochre)]" } as const
+  if (icon === "shield")
+    return (
+      <svg {...common}>
+        <path d="M14 3 5 6.5v6.3c0 5.6 3.8 10.3 9 12.2 5.2-1.9 9-6.6 9-12.2V6.5z" fill="currentColor" opacity="0.16" />
+        <path d="M14 3 5 6.5v6.3c0 5.6 3.8 10.3 9 12.2 5.2-1.9 9-6.6 9-12.2V6.5z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
+        <path d="m9.8 14 3 3 5.6-6" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    )
+  if (icon === "warranty")
+    return (
+      <svg {...common}>
+        <circle cx="14" cy="11" r="7.5" fill="currentColor" opacity="0.16" />
+        <circle cx="14" cy="11" r="7.5" fill="none" stroke="currentColor" strokeWidth="2" />
+        <path d="m10.4 17.4-1.9 8 5.5-2.6 5.5 2.6-1.9-8" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
+        <path d="m11 11.2 2.1 2.1 4-4.3" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    )
+  // "years": three offset boards, the page's own floor mark, drawn larger.
+  return (
+    <svg {...common}>
+      <rect x="2" y="5" width="16" height="5" rx="1" fill="currentColor" />
+      <rect x="9" y="11.5" width="17" height="5" rx="1" fill="currentColor" opacity="0.7" />
+      <rect x="2" y="18" width="14" height="5" rx="1" fill="currentColor" opacity="0.45" />
+    </svg>
   )
 }
 
