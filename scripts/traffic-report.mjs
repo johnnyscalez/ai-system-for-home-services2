@@ -191,24 +191,91 @@ funnel("/book FUNNEL", rows, [
   ["Saw the calendar", (r) => r.event === "section_view" && r.value === "calendar"],
 ]);
 
-funnel("/optin QUIZ FUNNEL", rows, [
-  ["Landed on /optin", (r) => r.event === "page_view" && r.path === "/optin"],
-  ["1. Business type", (r) => r.event === "quiz_step" && r.step_key === "businessType"],
-  ["2. Crews", (r) => r.event === "quiz_step" && r.step_key === "crews"],
-  ["3. Bottleneck", (r) => r.event === "quiz_step" && r.step_key === "bottleneck"],
-  ["4. Service area", (r) => r.event === "quiz_step" && r.step_key === "serviceArea"],
-  ["Submitted", (r) => r.event === "quiz_submit"],
-  ["Qualified (has crews)", (r) => r.event === "quiz_submit" && r.value === "qualified"],
-]);
+// ── /optin quiz ─────────────────────────────────────────────────────────────
+// Questions (2026-12-06): company type → team size → revenue → contact form →
+// calendar. "Just me" or "Under $250K" ends the quiz on the spot.
+const optin = rows.filter((r) => r.path === "/optin");
+const isAnswer = (key) => (r) => r.event === "quiz_step" && r.step_key === key;
+// The disqualifying answer itself counts too: quiz_disqualified events were
+// dropped by /api/track until 2026-12-09, but the answers were stored.
+const DQ_ANSWERS = { teamSize: "just-me", revenue: "under-250k" };
+const isDq = (r) =>
+  (r.event === "quiz_disqualified" && r.step_key !== "returning") ||
+  (r.event === "quiz_step" && DQ_ANSWERS[r.step_key] === r.value);
+const isLeadSubmit = (r) => r.event === "quiz_submit" && !r.step_key;
+const isBooked = (r) => r.event === "quiz_submit" && r.step_key === "cal_booked";
+
+const OPTIN_STAGES = [
+  ["Landed on /optin", (r) => r.event === "page_view"],
+  ["Saw the quiz", (r) => r.event === "section_view" && r.value === "quiz"],
+  ["Q1 company type", isAnswer("companyType")],
+  ["Q2 team size", isAnswer("teamSize")],
+  ["Q3 revenue", isAnswer("revenue")],
+  ["Reached contact form", isAnswer("contact_view")],
+  ["Submitted contact info", isLeadSubmit],
+  ["Picked a call time", isAnswer("cal_time_picked")],
+  ["Booked the call", isBooked],
+];
+funnel("/optin QUIZ FUNNEL  (sessions)", optin, OPTIN_STAGES);
+
+// Where each session stopped: the furthest stage it reached, or the question
+// that disqualified it.
+{
+  const bySession = new Map();
+  for (const r of optin) {
+    const k = sess(r);
+    if (!k) continue;
+    if (!bySession.has(k)) bySession.set(k, []);
+    bySession.get(k).push(r);
+  }
+  const stopped = {};
+  for (const evs of bySession.values()) {
+    if (evs.some((r) => r.event === "quiz_disqualified" && r.step_key === "returning")) {
+      stopped["Returning, already disqualified"] = (stopped["Returning, already disqualified"] ?? 0) + 1;
+      continue;
+    }
+    const dq = evs.find(isDq);
+    if (dq) {
+      const label = `Disqualified at ${dq.step_key === "teamSize" ? "Q2 team size" : dq.step_key === "revenue" ? "Q3 revenue" : dq.step_key}`;
+      stopped[label] = (stopped[label] ?? 0) + 1;
+      continue;
+    }
+    let last = null;
+    for (const [label, test] of OPTIN_STAGES) if (evs.some(test)) last = label;
+    if (!last) continue;
+    const label = last === "Booked the call" ? "Booked (finished)" : `Left after: ${last}`;
+    stopped[label] = (stopped[label] ?? 0) + 1;
+  }
+  const total = Object.values(stopped).reduce((a, b) => a + b, 0);
+  table("/optin WHERE SESSIONS STOPPED", stopped, { total, limit: 20 });
+}
+
+{
+  const answered = uniq(optin.filter((r) => r.event === "quiz_step" && ["companyType", "teamSize", "revenue"].includes(r.step_key)), sess);
+  const dqSessions = optin.filter(isDq);
+  const dq = uniq(dqSessions, sess);
+  const returning = uniq(optin.filter((r) => r.event === "quiz_disqualified" && r.step_key === "returning"), sess);
+  console.log("\n/optin QUALIFICATION");
+  console.log("─".repeat(62));
+  console.log(`  Started the quiz (any answer)    ${rpad(answered, 5)}`);
+  console.log(`  Disqualified                     ${rpad(dq, 5)}  ${rpad(pct(dq, answered), 4)} of starters`);
+  console.log(`  Returning visitors already DQ'd  ${rpad(returning, 5)}`);
+  const reasons = tally(dqSessions, (r) => `${r.step_key}: ${r.value}`);
+  if (Object.keys(reasons).length) table("/optin DISQUALIFIED BY ANSWER", reasons, { total: dqSessions.length });
+}
+
+for (const [key, title] of [["companyType", "Q1 company type"], ["teamSize", "Q2 team size"], ["revenue", "Q3 revenue"]]) {
+  const picks = optin.filter(isAnswer(key));
+  table(`/optin ANSWERS  ${title}`, tally(picks, (r) => r.value), { total: picks.length });
+}
+{
+  const backs = optin.filter(isAnswer("back"));
+  if (backs.length) {
+    table("/optin BACK BUTTON  (from question #)", tally(backs, (r) => `from step ${Number(r.step) + 1}`), { total: backs.length });
+  }
+}
 
 const ctas = tally(rows.filter((r) => r.event === "cta_click"), (r) => r.value);
 table("CTA CLICKS", ctas);
-
-const answers = rows.filter((r) => r.event === "quiz_step");
-if (answers.length) {
-  for (const key of ["businessType", "crews", "bottleneck"]) {
-    table(`QUIZ ANSWERS  ${key}`, tally(answers.filter((r) => r.step_key === key), (r) => r.value));
-  }
-}
 
 console.log();

@@ -25,7 +25,7 @@
 // trains delivery on shops that fit.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { useState, useSyncExternalStore } from "react"
+import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import Link from "next/link"
 import { motion, AnimatePresence } from "framer-motion"
 import { ArrowLeft, ArrowRight, Check, X } from "lucide-react"
@@ -130,6 +130,24 @@ export default function OptinPage() {
   const dqEarlier = useSyncExternalStore(noSubscribe, readDq, () => false)
   const result = dqEarlier ? "noqual" : picked
   const [sending, setSending] = useState(false)
+
+  // Funnel milestones the answer taps don't cover, each sent once per page load:
+  // reaching the contact form, and a visitor disqualified on an earlier visit
+  // landing on the "not a fit" screen again.
+  const sentContactView = useRef(false)
+  useEffect(() => {
+    if (step !== CONTACT_STEP || result !== "none" || sentContactView.current) return
+    sentContactView.current = true
+    track("quiz_step", { step: CONTACT_STEP, step_key: "contact_view" })
+  }, [step, result])
+  const sentReturningDq = useRef(false)
+  useEffect(() => {
+    if (!dqEarlier || picked !== "none" || sentReturningDq.current) return
+    sentReturningDq.current = true
+    let reason = ""
+    try { reason = window.localStorage.getItem(DQ_KEY) ?? "" } catch {}
+    track("quiz_disqualified", { step_key: "returning", value: reason || "returning" })
+  }, [dqEarlier, picked])
 
   // Picking an option advances on its own. The small delay lets the selected
   // state register before the step slides away, so the tap feels answered.
@@ -240,7 +258,10 @@ export default function OptinPage() {
                 fullName={fullName} business={business} phone={phone} email={email}
                 sending={sending}
                 onPick={pick}
-                onBack={() => setStep((s) => Math.max(s - 1, 0))}
+                onBack={() => {
+                  track("quiz_step", { step, step_key: "back" })
+                  setStep((s) => Math.max(s - 1, 0))
+                }}
                 setFullName={setFullName} setBusiness={setBusiness}
                 setPhone={setPhone} setEmail={setEmail}
                 onSubmit={submit}

@@ -22,7 +22,7 @@ import {
 
 export const runtime = "nodejs"
 
-const EVENTS = new Set(["page_view", "cta_click", "section_view", "quiz_step", "quiz_submit"])
+const EVENTS = new Set(["page_view", "cta_click", "section_view", "quiz_step", "quiz_submit", "quiz_disqualified"])
 
 // Marketing pages only. The dashboard is not traffic, and a path we do not
 // recognise is someone poking the endpoint.
