@@ -226,7 +226,7 @@ export const superiorFloorCare: FunnelConfig = {
   included: null,
   financing: null,
   reviews: {
-    title: "What Brian's customers say",
+    title: "What our customers say",
     bandCount: 4,
     items: [
       {
@@ -280,6 +280,13 @@ export const superiorFloorCare: FunnelConfig = {
           "Superior Floor Care is truly top-notch. The floors he did for me look amazing, and I\u2019ve personally seen the beautiful work he\u2019s done for others as well. Everything was done on time, with great care and craftsmanship. He is friendly, honest, and very thorough, making sure every detail was right before finishing.",
         name: "Misti L.",
         date: "January 2026",
+        tag: null,
+      },
+      // His 9th Google review: 5 stars, no written text (Google, Dec 12, 2025).
+      {
+        quote: null,
+        name: "Geoff R.",
+        date: "December 2025",
         tag: null,
       },
     ],

@@ -134,7 +134,7 @@ export function ThanksView({ funnel: f }: { funnel: FunnelConfig }) {
               ) : null}
               <div className="mt-4 grid gap-3">
                 {f.reviews.items
-                  .filter((r) => r.quote.length < 260)
+                  .filter((r) => r.quote && r.quote.length < 260)
                   .slice(0, 2)
                   .map((r) => (
                     <figure key={r.name + r.date} className="rounded-[10px] bg-white/[0.06] p-5">

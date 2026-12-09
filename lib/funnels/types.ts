@@ -149,7 +149,9 @@ export type FunnelConfig = {
     /** How many reviews go in the Google band right under the quiz. The rest
         fill the reviews section lower down, so none is shown twice. */
     bandCount: number
-    items: { quote: string; name: string; date: string; tag: string | null }[]
+    /** quote null = a star rating left with no written review. Shown in the
+        lower section only, never in the Google band. */
+    items: { quote: string | null; name: string; date: string; tag: string | null }[]
   } | null
   owner: {
     title: string

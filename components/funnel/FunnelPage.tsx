@@ -214,7 +214,11 @@ export function FunnelPage({ funnel, serviceZips }: { funnel: FunnelConfig; serv
                   className="w-[84%] shrink-0 snap-start break-inside-avoid rounded-[10px] bg-[var(--oak-tint)] p-5 sm:mb-5 sm:w-auto sm:p-6"
                 >
                   <Stars className="text-[var(--ochre)]" />
-                  <blockquote className="mt-3 text-[16px] leading-relaxed">{r.quote}</blockquote>
+                  {r.quote ? (
+                    <blockquote className="mt-3 text-[16px] leading-relaxed">{r.quote}</blockquote>
+                  ) : (
+                    <p className="mt-3 text-[16px] leading-relaxed text-[var(--ink-2)]">Left a 5-star rating{f.rating ? ` on ${f.rating.source}` : ""}.</p>
+                  )}
                   <figcaption className="mt-4 text-[14px] text-[var(--ink-2)]">
                     <span className="block text-[15px] font-semibold text-[var(--ink)]">{r.name}</span>
                     {f.rating ? <GoogleG className="mr-1.5 inline-block align-[-2px]" size={13} /> : null}
