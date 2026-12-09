@@ -1,14 +1,13 @@
-import localFont from "next/font/local"
+import { Poppins } from "next/font/google"
 
-// Erode (Indian Type Foundry, via Fontshare; free for commercial use), self-hosted.
-// The display voice for client funnels: a sturdy, warm serif that reads as
-// craftsmanship rather than tech. Body text stays on the system UI font.
-export const erode = localFont({
-  src: [
-    { path: "./_fonts/erode-500.woff2", weight: "500", style: "normal" },
-    { path: "./_fonts/erode-600.woff2", weight: "600", style: "normal" },
-    { path: "./_fonts/erode-700.woff2", weight: "700", style: "normal" },
-  ],
+// Poppins: the headline font of the flooring funnels running now (every Floor
+// Launch get-estimate.com page sets --headlinefont: 'Poppins'; Empire Today
+// uses Poppins and Montserrat). A clean, heavy geometric sans reads as a
+// contractor's page. Dec 9, 2026: replaced Erode (serif). Body text stays on
+// the system UI font.
+export const funnelDisplay = Poppins({
+  subsets: ["latin"],
+  weight: ["600", "700", "800"],
   variable: "--font-funnel-display",
   display: "swap",
 })

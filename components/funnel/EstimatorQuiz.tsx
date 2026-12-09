@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import type { FunnelConfig, QuizStep } from "@/lib/funnels"
 import { PlankFloor } from "./PlankFloor"
+import { metaCookies, newEventId, pixelCustom, pixelLead } from "@/lib/funnels/pixel"
 
 // The estimator quiz (playbook funnel type D): one question per screen, tap to
 // advance, a gentle stop for renters and out-of-area ZIPs, name and phone last.
@@ -49,10 +50,26 @@ export function EstimatorQuiz({ funnel, serviceZips }: { funnel: FunnelConfig; s
     setIndex(next)
   }
 
+  // Pixel: first answer and reaching the contact screen, once each per visit.
+  const startedRef = useRef(false)
+  const completedRef = useRef(false)
+  const markStarted = () => {
+    if (startedRef.current) return
+    startedRef.current = true
+    pixelCustom(funnel.metaPixelId, "QuizStarted", { form: funnel.quiz.formId })
+  }
+  useEffect(() => {
+    if (index === steps.length && !completedRef.current) {
+      completedRef.current = true
+      pixelCustom(funnel.metaPixelId, "QuizCompleted", { form: funnel.quiz.formId })
+    }
+  }, [index, steps.length, funnel.metaPixelId, funnel.quiz.formId])
+
   const step: QuizStep | null = index < steps.length ? steps[index] : null
   const progress = index / total
 
   function pickSingle(s: Extract<QuizStep, { kind: "single" }>, value: string) {
+    markStarted()
     setAnswers((a) => ({ ...a, [s.field]: value }))
     const dq = s.disqualify?.[value]
     // A beat so the chosen button visibly fills before the next question.
@@ -65,6 +82,7 @@ export function EstimatorQuiz({ funnel, serviceZips }: { funnel: FunnelConfig; s
   }
 
   function toggleMulti(s: Extract<QuizStep, { kind: "multi" }>, value: string) {
+    markStarted()
     setAnswers((a) => {
       const cur = Array.isArray(a[s.field]) ? (a[s.field] as string[]) : []
       let next: string[]
@@ -105,6 +123,7 @@ export function EstimatorQuiz({ funnel, serviceZips }: { funnel: FunnelConfig; s
       if (v) utm[k] = v
     }
     const dry = qs.get("dry_run") === "1" ? "?dry_run=1" : ""
+    const eventId = newEventId()
     try {
       const res = await fetch(`/api/funnel/${funnel.slug}${dry}`, {
         method: "POST",
@@ -117,10 +136,13 @@ export function EstimatorQuiz({ funnel, serviceZips }: { funnel: FunnelConfig; s
           consent: true,
           utm,
           company_website: trap,
+          meta: { event_id: eventId, test_event_code: qs.get("test_event_code") || undefined, ...metaCookies() },
         }),
       })
       const out = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(out.error || "")
+      // A dry run fires the browser Lead only while testing in Events Manager.
+      if (!dry || qs.get("test_event_code")) pixelLead(funnel.metaPixelId, eventId, { content_name: funnel.quiz.formId })
       try {
         sessionStorage.setItem(`funnel:${funnel.slug}:name`, firstName.trim())
       } catch {}

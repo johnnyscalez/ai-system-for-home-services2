@@ -77,6 +77,9 @@ export type FunnelConfig = {
   meta: { title: string; description: string }
   /** Client's own Meta pixel. null until they connect one: no events fire. */
   metaPixelId: string | null
+  /** Name of the env var holding the client's Conversions API access token
+      (from their Events Manager). Set it on Railway; unset = browser pixel only. */
+  metaCapiTokenEnv: string | null
 
   hero: {
     image: string

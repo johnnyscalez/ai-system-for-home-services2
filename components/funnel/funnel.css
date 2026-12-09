@@ -21,8 +21,8 @@
 }
 
 .funnel-display {
-  font-family: var(--font-funnel-display), Georgia, serif;
-  letter-spacing: -0.005em;
+  font-family: var(--font-funnel-display), ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: -0.02em;
 }
 
 /* Fine grain on the walnut surfaces only, sitting under the content. */

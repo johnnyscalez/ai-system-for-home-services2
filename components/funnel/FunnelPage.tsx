@@ -1,7 +1,8 @@
 import Image from "next/image"
 import type { FunnelConfig } from "@/lib/funnels"
-import { erode } from "@/app/f/fonts"
+import { funnelDisplay } from "@/app/f/fonts"
 import { EstimatorQuiz } from "./EstimatorQuiz"
+import { FunnelPixel } from "./FunnelPixel"
 import { PlankFloor } from "./PlankFloor"
 import { StickyQuizBar } from "./StickyQuizBar"
 import "./funnel.css"
@@ -20,7 +21,8 @@ import "./funnel.css"
 export function FunnelPage({ funnel, serviceZips }: { funnel: FunnelConfig; serviceZips: string[] }) {
   const f = funnel
   return (
-    <div className={`${erode.variable} funnel-root`}>
+    <div className={`${funnelDisplay.variable} funnel-root`}>
+      <FunnelPixel pixelId={f.metaPixelId} />
       {/* ── Above the fold ─────────────────────────────────────────── */}
       <header className="funnel-grain funnel-dark relative overflow-hidden bg-[var(--walnut)] text-white">
         <Image
@@ -42,7 +44,7 @@ export function FunnelPage({ funnel, serviceZips }: { funnel: FunnelConfig; serv
           </div>
           <div className="flex flex-1 flex-col justify-center">
           {f.hero.banner ? <p className="mt-4 text-center text-[14px] font-semibold text-[var(--gold)]">{f.hero.banner}</p> : null}
-          <h1 className="funnel-display mt-4 text-center text-[31px] font-bold leading-[1.08] sm:mt-8 sm:text-[50px]">
+          <h1 className="funnel-display mt-4 text-balance text-center text-[34px] font-bold leading-[1.1] tracking-[-0.015em] sm:-mx-24 sm:mt-8 sm:text-[58px]">
             <span className="block">{f.hero.headline[0]}</span>
             <span className="block text-[var(--gold)]">{f.hero.headline[1]}</span>
           </h1>

@@ -2,6 +2,8 @@
 
 import Script from "next/script"
 import { usePathname } from "next/navigation"
+import { useSyncExternalStore } from "react"
+import { FUNNEL_ROOT_DOMAIN } from "@/lib/funnels/types"
 
 // FieldBuilt's own Meta pixel. One pixel across FieldBuilt's funnel
 // (page view → form → booking), the same one connected to the GHL calendar.
@@ -11,8 +13,17 @@ import { usePathname } from "next/navigation"
 // A client's own pixel is fired by the funnel itself (components/funnel).
 const META_PIXEL_ID = "782472336366756"
 
+const noSubscribe = () => () => {}
+
 export function MetaPixel() {
   const path = usePathname() ?? ""
+  // On a client's funnel domain (<client>.inhomeestimate.com) the page is
+  // served at "/", so the path check alone missed it and FieldBuilt's pixel
+  // fired on Brian's homeowner page (found Dec 9, 2026). Check the host too,
+  // and render nothing until the host is known (server render included).
+  const host = useSyncExternalStore(noSubscribe, () => window.location.hostname, () => null)
+  if (host === null) return null
+  if (host === FUNNEL_ROOT_DOMAIN || host.endsWith(`.${FUNNEL_ROOT_DOMAIN}`)) return null
   if (path === "/f" || path.startsWith("/f/")) return null
   return (
     <>

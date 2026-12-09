@@ -60,7 +60,10 @@ export const superiorFloorCare: FunnelConfig = {
     description:
       "Brian brings the samples to your home for a free measure. 10% off and free tear-out and haul-away on projects over 500\u00a0sq\u00a0ft.",
   },
-  metaPixelId: null,
+  // Brian's own pixel (dataset) "superior floor care (fieldbuilt)" in his
+  // Events Manager (business 832823595779409), read Dec 9, 2026.
+  metaPixelId: "1496465730214555",
+  metaCapiTokenEnv: "META_CAPI_TOKEN_SUPERIOR_FLOOR_CARE",
 
   hero: {
     image: `${IMG}/job-kitchen-oak.jpg`,

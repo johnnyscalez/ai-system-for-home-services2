@@ -3,22 +3,17 @@
 import { useEffect, useState, useSyncExternalStore } from "react"
 import Image from "next/image"
 import type { FunnelConfig } from "@/lib/funnels"
-import { erode } from "@/app/f/fonts"
+import { funnelDisplay } from "@/app/f/fonts"
 import { PlankFloor } from "./PlankFloor"
+import { pixelPageView } from "@/lib/funnels/pixel"
 import { GoogleG, Stars } from "./FunnelPage"
 import "./funnel.css"
 
 // Thank-you page (blueprint §5, whiteboard Part 4): the promise ("check your
 // phone"), the name of who is texting, the same what-happens-next strip, then
 // proof and answers for the minute they spend waiting (a before/after, two of
-// the client's reviews, the first FAQ answers), and the client's Meta Lead
-// event, which fires here and only here.
-
-declare global {
-  interface Window {
-    fbq?: (...args: unknown[]) => void
-  }
-}
+// the client's reviews, the first FAQ answers). The client's pixel logs a
+// PageView here; the Lead fires on submit (EstimatorQuiz + the API route).
 
 const noSubscribe = () => () => {}
 
@@ -43,35 +38,14 @@ export function ThanksView({ funnel: f }: { funnel: FunnelConfig }) {
     return () => window.clearTimeout(t)
   }, [f.slug])
 
+  // PageView only: the Lead event fires when the lead is accepted, from the
+  // quiz (browser) and from our server (Conversions API), with one shared id.
   useEffect(() => {
-    if (!f.metaPixelId) return
-    const fired = `funnel:${f.slug}:lead-fired`
-    try {
-      if (sessionStorage.getItem(fired)) return
-      sessionStorage.setItem(fired, "1")
-    } catch {}
-    const s = document.createElement("script")
-    s.async = true
-    s.src = "https://connect.facebook.net/en_US/fbevents.js"
-    document.head.appendChild(s)
-    /* eslint-disable */
-    ;(function (w: any) {
-      if (w.fbq) return
-      const n: any = (w.fbq = function (...args: unknown[]) {
-        n.callMethod ? n.callMethod(...args) : n.queue.push(args)
-      })
-      n.push = n
-      n.loaded = true
-      n.version = "2.0"
-      n.queue = []
-    })(window)
-    /* eslint-enable */
-    window.fbq?.("init", f.metaPixelId)
-    window.fbq?.("track", "Lead")
-  }, [f.metaPixelId, f.slug])
+    pixelPageView(f.metaPixelId)
+  }, [f.metaPixelId])
 
   return (
-    <div className={`${erode.variable} funnel-root funnel-grain funnel-dark min-h-[100svh] bg-[var(--walnut)] text-white`}>
+    <div className={`${funnelDisplay.variable} funnel-root funnel-grain funnel-dark min-h-[100svh] bg-[var(--walnut)] text-white`}>
       <div className="mx-auto flex min-h-[100svh] max-w-[620px] flex-col px-5 pb-10 pt-6">
         <div className="flex justify-center">
           <Image src={f.logo.src} alt={f.logo.alt} width={f.logo.width} height={f.logo.height} className="h-[46px] w-auto" priority />

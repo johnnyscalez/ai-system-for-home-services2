@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { createServiceRoleClient } from "@/lib/supabase-server"
 import { getFunnel } from "@/lib/funnels"
+import { sendCapiLead } from "@/lib/funnels/capi"
 
 // Submit endpoint for the client estimator funnels at /f/<slug>.
 //
@@ -101,5 +102,30 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
     console.error(`[funnel ${slug}] lead webhook failed`, res?.status, out)
     return NextResponse.json({ error: "Something went wrong on our side." }, { status: 502 })
   }
-  return NextResponse.json({ ok: true, ...(target.searchParams.has("dry_run") ? { dry_run: out } : {}) })
+  // The client's Lead through the Conversions API (skipped until the funnel has
+  // a pixel id and a token). Same event_id as the browser pixel's Lead.
+  // A dry run sends it only with a Test events code, so it shows in Events
+  // Manager's Test events tab without creating a lead or counting in ads.
+  const isDry = target.searchParams.has("dry_run")
+  const meta = (body.meta && typeof body.meta === "object" ? body.meta : {}) as Record<string, unknown>
+  const eventId = clean(meta.event_id, 80)
+  const testCode = clean(meta.test_event_code, 30)
+  const testEventCode = /^TEST\w{1,20}$/.test(testCode) ? testCode : undefined
+  if (eventId && (!isDry || testEventCode)) {
+    await sendCapiLead(funnel, {
+      eventId,
+      phoneE164: `+1${digits}`,
+      email: email || undefined,
+      firstName,
+      zip: typeof payload.zip === "string" ? payload.zip : undefined,
+      ip: req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || null,
+      userAgent: req.headers.get("user-agent"),
+      fbp: clean(meta.fbp, 120) || undefined,
+      fbc: clean(meta.fbc, 300) || undefined,
+      sourceUrl: req.headers.get("referer") || undefined,
+      testEventCode,
+    })
+  }
+  if (isDry) return NextResponse.json({ ok: true, dry_run: out })
+  return NextResponse.json({ ok: true })
 }
