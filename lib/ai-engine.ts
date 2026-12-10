@@ -365,6 +365,53 @@ export async function attachStreetAddressIfMissing(
 }
 
 /**
+ * Same backstop for the name: the assistant asked for the last (or full) name
+ * and the reply IS a name. Live in the Superior Floor Care sim (Dec 10, 2026):
+ * "And your last name for the booking?" → "henderson" went into the booking
+ * notes, but the lead profile kept just "Mike". Saved before the model turn.
+ */
+export async function attachNameIfAsked(
+  supabase: ReturnType<typeof createServiceRoleClient>,
+  leadId: string,
+  companyId: string,
+  inbound: string | null
+): Promise<boolean> {
+  if (!inbound) return false
+  let t = inbound.trim().replace(/\s{2,}/g, " ").replace(/[.!]+$/, "")
+  if (t.length < 2 || t.length > 40) return false
+  t = t.replace(/^(it'?s|it is|my (last |full )?name is|last name is|name'?s|this is|i'?m)\s+/i, "")
+  const words = t.split(" ")
+  if (words.length > 3 || !words.every((w) => /^[a-zA-Z][a-zA-Z'-]*$/.test(w))) return false
+  // Replies that are not names ("yes", "sounds good", "why?").
+  const NOT_A_NAME = /^(yes|yeah|yep|yup|no|nope|nah|ok|okay|k|sure|thanks|thank|thx|hi|hey|hello|why|what|who|later|sounds|good|great|fine|cool|perfect|correct|right|done|stop|start|maybe|idk|nothing|na|n\/a|same|sorry|wait|hold|please)$/i
+  if (words.some((w) => NOT_A_NAME.test(w))) return false
+
+  const [{ data: lead }, { data: lastOut }] = await Promise.all([
+    supabase.from("leads").select("first_name, last_name").eq("id", leadId).maybeSingle(),
+    supabase.from("conversations").select("body").eq("lead_id", leadId).eq("direction", "outbound")
+      .order("created_at", { ascending: false }).limit(1).maybeSingle(),
+  ])
+  const asked = (lastOut?.body as string | null) ?? ""
+  const askedLast = /\blast name\b/i.test(asked)
+  const askedFull = /\bfull name\b|what'?s your name|your name\?/i.test(asked)
+  if (!askedLast && !askedFull) return false
+
+  const cap = (w: string) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()
+  const first = ((lead?.first_name as string | null) ?? "").trim()
+  const startsWithFirst = !!first && words[0].toLowerCase() === first.toLowerCase()
+  let details: { first_name?: string; last_name?: string } | null = null
+  if (startsWithFirst && words.length > 1) details = { last_name: words.slice(1).map(cap).join(" ") }
+  else if (askedLast && words.length === 1) details = { last_name: cap(words[0]) }
+  else if (askedFull && words.length >= 2) details = { first_name: cap(words[0]), last_name: words.slice(1).map(cap).join(" ") }
+  if (!details) return false
+  if (details.last_name && details.last_name === lead?.last_name && !details.first_name) return false
+
+  await saveLeadDetailsForLead(supabase, leadId, companyId, { ...details, name_verified: true })
+  console.log(`[ai-engine] name auto-attached for lead ${leadId}: ${JSON.stringify(details)}`)
+  return true
+}
+
+/**
  * The qualification gate, shared by the slot-offer path and the booking path.
  * Returns null when every required answer is on file. Otherwise returns the
  * text to send instead: the missing question, or, after the same question has
@@ -412,6 +459,11 @@ export async function runConversation(
     await attachStreetAddressIfMissing(supabase, leadId, companyId, incomingMessage)
   } catch (err) {
     console.error("[ai-engine] street auto-attach failed:", err)
+  }
+  try {
+    await attachNameIfAsked(supabase, leadId, companyId, incomingMessage)
+  } catch (err) {
+    console.error("[ai-engine] name auto-attach failed:", err)
   }
 
   const horizonMs = 14 * 24 * 60 * 60 * 1000
@@ -2698,7 +2750,14 @@ export async function processAndSave(
           lead_id:              leadId,
           company_id:           companyId,
           scheduled_at,
-          address:              address ?? null,
+          // The address the booking was checked against (the lead's own when
+          // the model left it out of the call), with the zip when missing, so
+          // the visit always carries where to go.
+          address:              (() => {
+            const a = (address ?? (freshLead?.address as string | null) ?? null)?.trim() || null
+            const z = (freshLead?.zip as string | null) ?? null
+            return a && z && !a.includes(z) ? `${a} ${z}` : a
+          })(),
           notes:                notes ?? null,
           status:               "scheduled",
           confirmation_status:  "pending_confirmation",

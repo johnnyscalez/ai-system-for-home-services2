@@ -45,6 +45,24 @@ function leadLink(leadId?: string | null): string {
   return ` ${base}/leads/${leadId}`
 }
 
+/**
+ * One alert to one phone. A client whose texting number lives in GoHighLevel
+ * (a client tag on the connection: their number is in a GHL location, not in
+ * FieldBuilt's Twilio) gets it from that number through GHL; everyone else
+ * through Twilio as before. A GHL failure does NOT fall back to Twilio: the
+ * sender would be a number Twilio does not own.
+ */
+async function deliver(companyId: string, to: string, message: string, fromNumber: string) {
+  const { getGhlConnection, sendGhlSmsToPhone } = await import("@/lib/ghl")
+  const conn = await getGhlConnection(companyId).catch(() => null)
+  if (conn?.contact_tag && conn.sending_number) {
+    const ok = await sendGhlSmsToPhone(conn, to, message)
+    if (!ok) console.error(`[notifications] GHL alert to ${to} failed for company ${companyId}`)
+    return
+  }
+  await sendSMS(to, message, fromNumber)
+}
+
 async function send(companyId: string, message: string) {
   const { notificationPhone, fromNumber } = await getCompanyNotificationConfig(companyId)
   // No sender = nothing to send from. Calling Twilio anyway produced a steady
@@ -52,7 +70,7 @@ async function send(companyId: string, message: string) {
   if (!notificationPhone || !fromNumber) return
 
   try {
-    await sendSMS(formatPhone(notificationPhone), message, fromNumber)
+    await deliver(companyId, formatPhone(notificationPhone), message, fromNumber)
   } catch (err) {
     console.error("Contractor notification failed:", err)
   }
@@ -120,7 +138,7 @@ export async function notifyAppointmentBooked(
   const title = moved ? `${visit[0].toUpperCase()}${visit.slice(1)} moved` : `New ${visit} booked`
   for (const to of recipients) {
     try {
-      await sendSMS(to, `${title}: ${name}, ${when}, ${where}.${leadLink(leadId) || " Details are in your CRM."}`, fromNumber)
+      await deliver(companyId, to, `${title}: ${name}, ${when}, ${where}.${leadLink(leadId) || " Details are in your CRM."}`, fromNumber)
     } catch (err) {
       console.error("[notifications] booked notification failed:", err)
     }

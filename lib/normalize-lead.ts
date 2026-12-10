@@ -253,6 +253,10 @@ export function normalizeLead(
     if (target && target.startsWith("q:")) {
       const qKey = norm(target.slice(2))
       if (qKey && !qualification[qKey]) qualification[qKey] = value.slice(0, 300)
+      // Size can arrive as two answers (rooms AND square footage, e.g. a quiz):
+      // keep both instead of dropping the second.
+      else if (qKey === "project_size" && !qualification[qKey].toLowerCase().includes(value.toLowerCase()))
+        qualification[qKey] = `${qualification[qKey]} · ${value}`.slice(0, 300)
       // Keep the readable copy too, so the CRM shows the question as the form asked it.
       form_answers[labelForKey(key)] = value.slice(0, 500)
       mapping.push({ key, target, value: value.slice(0, 80), how })
@@ -289,6 +293,11 @@ export function normalizeLead(
     // Where they are, without a street: useful to the AI, not an address.
     form_answers["City"] = [picked.city, picked.state].filter(Boolean).join(", ")
   }
+
+  // The flooring type the form asked is also the "project_type" qualifying
+  // answer (a required question on flooring accounts), so the AI and the lead
+  // profile both see it as answered.
+  if (picked.job_type && !qualification.project_type) qualification.project_type = picked.job_type.slice(0, 300)
 
   const metadata: Record<string, unknown> = {}
   if (Object.keys(form_answers).length > 0) metadata.form_answers = form_answers

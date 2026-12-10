@@ -204,3 +204,24 @@ export async function ensureLeadGhlContact(
   await db.from("leads").update({ ghl_contact_id: contactId }).eq("id", leadId)
   return { conn, contactId }
 }
+
+/**
+ * Text a phone that is not a lead (the owner's alerts: new lead, booked,
+ * needs attention) through the company's GHL number. Used for a client whose
+ * number lives in GHL, where FieldBuilt has no Twilio access to it. The
+ * contact carries the client tag, so the shared location's own workflows
+ * (filtered on "tag does not include") leave it alone, and a reply from the
+ * owner reaches the bridge webhook, finds no lead, and is skipped.
+ * Returns true when GHL accepted the message.
+ */
+export async function sendGhlSmsToPhone(
+  conn: GhlConnection,
+  phone: string,
+  message: string,
+  label = "FieldBuilt alerts"
+): Promise<boolean> {
+  const contactId = await resolveGhlContact(conn, { first_name: label, last_name: null, phone, email: null })
+  if (!contactId) return false
+  return !!(await sendGhlSms(conn, contactId, message))
+}
+

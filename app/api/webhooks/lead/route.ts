@@ -123,7 +123,10 @@ async function handleLead(req: NextRequest, body: Record<string, unknown>) {
   const dryRun = ["1", "true", "yes"].includes(String(body.dry_run ?? body.test ?? "").toLowerCase())
 
   const phone = lead.phone ? parseLeadPhone(lead.phone) : null
-  const jobType = inferJobType(`${lead.job_type_raw ?? ""} ${lead.notes ?? ""}`)
+  // The form's own flooring-type answer first; the notes only when it says
+  // nothing (a quiz summary like "Several rooms or the whole home · Luxury
+  // vinyl plank" read whole_home before LVP).
+  const jobType = inferJobType(lead.job_type_raw ?? "") ?? inferJobType(`${lead.job_type_raw ?? ""} ${lead.notes ?? ""}`)
   const address = isCompleteServiceAddress(lead.address) ? lead.address : null
 
   const mapped = {
