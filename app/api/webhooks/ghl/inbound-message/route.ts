@@ -59,7 +59,56 @@ export async function POST(req: NextRequest) {
   }
 
   if (!lead) return NextResponse.json({ ok: true, skipped: "no matching lead" })
-  if (lead.ai_paused) return NextResponse.json({ ok: true, skipped: "ai paused" })
+
+  const now = new Date().toISOString()
+  const saveInbound = () =>
+    db.from("conversations").insert({
+      lead_id: lead!.id, company_id: companyId, direction: "inbound",
+      sent_by: "human", body: messageBody, channel: "sms",
+    }).then(() => {}, () => {})
+
+  // Deterministic opt-out, BEFORE the AI (same rule as the Twilio webhook,
+  // audit C8). GHL itself puts the contact on SMS DND and blocks our sends;
+  // this kills every scheduled touch so nothing even attempts to fire. No
+  // goodbye reply: answering a hard STOP is itself a compliance risk.
+  const OPT_OUT_RE = /^\s*(stop|stopall|stop all|unsubscribe|opt ?out|remove me|quit texting( me)?|do not (text|contact|message) me|don'?t (text|contact|message) me)\s*[.!]*\s*$/i
+  if (OPT_OUT_RE.test(messageBody)) {
+    await saveInbound()
+    const { data: before } = await db.from("leads").select("status, metadata").eq("id", lead.id).maybeSingle()
+    const beforeMeta = ((before?.metadata ?? {}) as Record<string, unknown>) ?? {}
+    await db.from("leads").update({
+      status: "closed_lost", ai_paused: true, last_message_at: now,
+      metadata: { ...beforeMeta, opted_out_at: now, status_before_opt_out: before?.status ?? null },
+    }).eq("id", lead.id)
+    await db.from("sequences").update({ status: "cancelled" }).eq("lead_id", lead.id).eq("status", "pending")
+    await db.from("scheduled_calls").update({ status: "cancelled" }).eq("lead_id", lead.id).eq("status", "pending")
+    console.log(`[ghl/inbound-message] opt-out from lead ${lead.id}, all outreach cancelled, AI paused`)
+    return NextResponse.json({ ok: true, optedOut: true })
+  }
+
+  // START / UNSTOP after a STOP: back to the stage they were in, AI resumes on
+  // their next message. Follow-ups are not restarted on their own.
+  const OPT_IN_RE = /^\s*(start|unstop)\s*[.!]*\s*$/i
+  if (OPT_IN_RE.test(messageBody)) {
+    await saveInbound()
+    const { data: cur } = await db.from("leads").select("metadata").eq("id", lead.id).maybeSingle()
+    const curMeta = ((cur?.metadata ?? {}) as Record<string, unknown>) ?? {}
+    const prior = typeof curMeta.status_before_opt_out === "string" ? curMeta.status_before_opt_out : null
+    const restore = prior && !["closed_lost", "lost", "new", "just_came_in", "contacted"].includes(prior) ? prior : "active_conversation"
+    await db.from("leads").update({
+      status: restore, ai_paused: false, last_message_at: now, last_inbound_at: now,
+      metadata: { ...curMeta, opted_in_again_at: now },
+    }).eq("id", lead.id)
+    return NextResponse.json({ ok: true, optedIn: true })
+  }
+
+  // A person took over the thread: the AI stays silent, but the message must
+  // still land in the CRM, or the owner never sees the customer's answer.
+  if (lead.ai_paused) {
+    await saveInbound()
+    await db.from("leads").update({ last_message_at: now, last_inbound_at: now }).eq("id", lead.id)
+    return NextResponse.json({ ok: true, skipped: "ai paused, message saved" })
+  }
 
   await db.from("leads").update({
     last_inbound_at: new Date().toISOString(),

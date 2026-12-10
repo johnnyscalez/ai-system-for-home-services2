@@ -12,6 +12,16 @@ import { createServiceRoleClient } from "@/lib/supabase-server"
 //
 // GHL chooses the sending number itself from the location's default — the API
 // takes no "from" parameter. Verified live against the Conversations API.
+//
+// UPDATE 2026-12-10: SHARED LOCATION. A client can run on FieldBuilt's own
+// A2P-registered GHL location (temporary, until their own registration is
+// approved), with its own number bought in that location. The location's
+// DEFAULT number belongs to FieldBuilt's sales agent, so a client's texts
+// must name their number explicitly: `fromNumber` = the connection's
+// sending_number. Every contact created for a client is tagged
+// `client-<company name>` so the GHL reply workflow can be scoped to that
+// client, and FieldBuilt's own sales agent (scoped to its funnel tag) never
+// touches those contacts.
 // ─────────────────────────────────────────────────────────────────────────────
 
 const GHL_BASE = "https://services.leadconnectorhq.com"
@@ -21,6 +31,14 @@ export type GhlConnection = {
   api_key: string
   location_id: string
   sending_number: string | null
+  /** Tag put on every GHL contact this company's leads create; null for FieldBuilt's own sales tenant. */
+  contact_tag: string | null
+}
+
+/** "Superior floor care" → "client-superior-floor-care". */
+export function clientContactTag(companyName: string): string {
+  const slug = companyName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "")
+  return `client-${slug || "unnamed"}`
 }
 
 export async function getGhlConnection(companyId: string): Promise<GhlConnection | null> {
@@ -31,7 +49,28 @@ export async function getGhlConnection(companyId: string): Promise<GhlConnection
     .eq("company_id", companyId)
     .eq("is_active", true)
     .maybeSingle()
-  return (data as GhlConnection) ?? null
+  if (!data) return null
+  const { data: company } = await db
+    .from("companies").select("name, service_type").eq("id", companyId).maybeSingle()
+  const contact_tag =
+    company && company.service_type !== "fieldbuilt_sales" && company.name
+      ? clientContactTag(company.name as string)
+      : null
+  return { ...(data as Omit<GhlConnection, "contact_tag">), contact_tag }
+}
+
+/** Add tags to an existing GHL contact. Best-effort. */
+async function addGhlContactTags(conn: GhlConnection, contactId: string, tags: string[]): Promise<void> {
+  try {
+    const res = await fetch(`${GHL_BASE}/contacts/${contactId}/tags`, {
+      method: "POST",
+      headers: headers(conn, "2021-07-28"),
+      body: JSON.stringify({ tags }),
+    })
+    if (!res.ok) console.error("[ghl] add tags failed", res.status, (await res.text()).slice(0, 200))
+  } catch (err) {
+    console.error("[ghl] add tags failed:", err)
+  }
 }
 
 /** Resolve a company from the shared secret a GHL workflow sends. */
@@ -77,7 +116,10 @@ export async function resolveGhlContact(
       const hit = (json.contacts ?? []).find(
         (c: { phone?: string }) => last10(c.phone ?? "") === digits
       )
-      if (hit?.id) return hit.id
+      if (hit?.id) {
+        if (conn.contact_tag) await addGhlContactTags(conn, hit.id, [conn.contact_tag])
+        return hit.id
+      }
     } catch { /* fall through to create */ }
   }
 
@@ -91,6 +133,7 @@ export async function resolveGhlContact(
         lastName: lead.last_name ?? undefined,
         phone: lead.phone,
         email: lead.email ?? undefined,
+        tags: conn.contact_tag ? [conn.contact_tag] : undefined,
       }),
     })
     const json = await res.json().catch(() => ({}))
@@ -113,7 +156,15 @@ export async function sendGhlSms(
   const res = await fetch(`${GHL_BASE}/conversations/messages`, {
     method: "POST",
     headers: headers(conn),
-    body: JSON.stringify({ type: "SMS", contactId, message }),
+    // fromNumber only for a client on a shared location: there the default
+    // number is FieldBuilt's, so the client's own number must be named.
+    // FieldBuilt's sales tenant keeps the location default, exactly as before.
+    body: JSON.stringify({
+      type: "SMS",
+      contactId,
+      message,
+      ...(conn.contact_tag && conn.sending_number ? { fromNumber: conn.sending_number } : {}),
+    }),
   })
   const json = await res.json().catch(() => ({}))
   if (!res.ok) {
