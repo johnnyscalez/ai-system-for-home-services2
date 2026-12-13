@@ -21,6 +21,11 @@ export function isFunnelRootHost(host: string): boolean {
   return h === FUNNEL_ROOT_DOMAIN || h.endsWith(`.${FUNNEL_ROOT_DOMAIN}`)
 }
 
+/** The funnel built for this company, if it has one. */
+export function funnelForCompany(companyId: string): FunnelConfig | null {
+  return Object.values(FUNNELS).find((f) => f.companyId === companyId) ?? null
+}
+
 export function funnelSlugs(): string[] {
   return Object.keys(FUNNELS)
 }

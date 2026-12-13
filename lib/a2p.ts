@@ -34,6 +34,7 @@
 import { createServiceRoleClient } from "@/lib/supabase-server"
 import { loadIntake, saveIntake, type A2pBusiness, type A2pState, type A2pStatus } from "@/lib/intake"
 import { a2pDefaults, normalizeWebsite, withA2pDefaults } from "@/components/onboarding/logic"
+import { funnelForCompany } from "@/lib/funnels"
 
 const TRUSTHUB = "https://trusthub.twilio.com/v1"
 const MESSAGING = "https://messaging.twilio.com/v1"
@@ -498,13 +499,21 @@ function summarizeEvaluation(results: unknown): string {
 
 // ── Poll and advance ─────────────────────────────────────────────────────────
 
-/** Campaign wording. It must describe how leads really opt in, so it is built from the company's own details. */
-function campaignCopy(companyName: string, website: string, privacyUrl: string, termsUrl: string) {
+/**
+ * Campaign wording. It must describe how leads really opt in, so it is built
+ * from the company's own details. Carriers open the opt-in page and compare it
+ * to this text, so when the company has a FieldBuilt quote page, the flow names
+ * that page and quotes its consent line word for word.
+ */
+function campaignCopy(companyName: string, website: string, privacyUrl: string, termsUrl: string, optIn?: { url: string; consent: string } | null) {
   return {
     Description:
       `${companyName} is a flooring contractor. This campaign sends conversational texts to homeowners who asked ${companyName} for a flooring quote: ` +
       `answering their request, asking about their project, scheduling an in-home measure, appointment confirmations and reminders, and follow-up on the quote they received.`,
-    MessageFlow:
+    MessageFlow: optIn ?
+      `Homeowners opt in on ${companyName}'s quote request page (${optIn.url}), which its Facebook and Instagram ads link to. ` +
+      `They answer a few questions about their project and enter their own mobile number. Directly under the submit button the page states: "${optIn.consent}" ` +
+      `The page links to the privacy policy (${privacyUrl}) and terms (${termsUrl}). Consent is not a condition of purchase. Mobile numbers and texting consent are never shared or sold to third parties.` :
       `Homeowners opt in by submitting a quote request form for ${companyName}, either on its website (${website}) or on a Facebook or Instagram lead form. ` +
       `They enter their mobile number themselves, and the form states next to the submit button: "By submitting, you agree to receive text messages from ${companyName} about your request, ` +
       `including appointment scheduling and reminders. Message frequency varies. Message and data rates may apply. Reply STOP to opt out, HELP for help." ` +
@@ -568,7 +577,9 @@ export async function refreshA2p(companyId: string): Promise<A2pState> {
 
       if (!s.campaignSid) {
         const urls = legalUrls(companyId, s.business)
-        const copy = campaignCopy(ctx.companyName, normalizeWebsite(s.business?.website ?? "") || app, urls.privacy, urls.terms)
+        const funnel = funnelForCompany(companyId)
+        const optIn = funnel?.domains[0] ? { url: `https://${funnel.domains[0]}`, consent: funnel.quiz.contact.consent } : null
+        const copy = campaignCopy(ctx.companyName, normalizeWebsite(s.business?.website ?? "") || app, urls.privacy, urls.terms, optIn)
         const campaign = await tw<{ sid: string; campaign_status: string }>("POST", `${MESSAGING}/Services/${serviceSid}/Compliance/Usa2p`, {
           BrandRegistrationSid: s.brandSid,
           UsAppToPersonUsecase: "LOW_VOLUME",
