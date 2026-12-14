@@ -115,74 +115,13 @@ export const superiorFloorCare: FunnelConfig = {
           { value: "Not sure, bring me samples", label: "Not sure yet", hint: "Brian brings samples" },
         ],
       },
-      {
-        kind: "single",
-        id: "size",
-        field: "square_footage",
-        question: "About how big is the area?",
-        note: "A rough guess is fine. Brian measures it exactly.",
-        options: [
-          { value: "Under 500 sq ft", label: "Under 500\u00a0sq\u00a0ft", hint: "About 1 or 2 rooms" },
-          { value: "500 to 1,000 sq ft", label: "500 to 1,000\u00a0sq\u00a0ft", hint: "2 to 4 rooms · 10% off" },
-          { value: "Over 1,000 sq ft", label: "Over 1,000\u00a0sq\u00a0ft", hint: "Most of a home · 10% off" },
-          { value: "Not sure", label: "Not sure", hint: "Brian measures it" },
-        ],
-      },
-      {
-        kind: "single",
-        id: "timeline",
-        field: "timeline",
-        question: "When do you want them installed?",
-        options: [
-          { value: "As soon as possible", label: "As soon as possible" },
-          { value: "Within 30 days", label: "Within 30 days" },
-          { value: "In 1 to 3 months", label: "In 1 to 3 months" },
-          { value: "In 3 months or more", label: "In 3 months or more" },
-          { value: "Just researching", label: "Just researching" },
-        ],
-      },
-      {
-        kind: "single",
-        id: "own",
-        field: "own_or_rent",
-        question: "Do you own the home?",
-        options: [
-          { value: "Yes, I own it", label: "Yes, I own it" },
-          { value: "I rent", label: "I rent" },
-        ],
-        disqualify: {
-          "I rent": {
-            title: "Thanks for checking.",
-            body: "Brian only measures for homeowners, because the owner signs off on the floors. If your landlord is planning new floors, send them this page.",
-            backLabel: "Go back",
-          },
-        },
-      },
-      {
-        kind: "zip",
-        id: "zip",
-        field: "zip",
-        question: "What's the ZIP code of the home?",
-        note: "We'll check that Brian measures in your area.",
-        inArea: "Good news. Brian measures in {town}.",
-        inAreaFallback: "Good news. Brian measures in your area.",
-        zipTowns: ZIP_TOWNS,
-        outOfArea: {
-          title: "We're not in your area yet.",
-          body: "Brian installs in Cincinnati and the towns around it: Blue Ash, Mason, West Chester, Loveland, Milford, Anderson, Montgomery, Fairfield, Lebanon, Florence, Covington and nearby.",
-          backLabel: "Try another ZIP",
-        },
-      },
     ],
     firstStepFootnote: "Free, no-obligation measure · No pressure to sign",
     contact: {
       question: "Where should we text your measure times?",
       promise: "Mia, Brian's assistant, texts you two real measure times within a minute.",
-      offerBadge: {
-        field: "square_footage",
-        values: ["500 to 1,000 sq ft", "Over 1,000 sq ft"],
-        text: "10% off + free tear-out",
-      },
+      // The size question was removed (Dec 14, 2026), so no badge can match.
+      offerBadge: null,
       submitLabel: "Text me my measure times",
       consent:
         "By tapping the button, you agree that Superior Floor Care may call and text you at this number about your flooring project, including automated texts from its AI assistant. Consent isn't a condition of purchase. Message frequency varies. Msg and data rates may apply. Reply STOP to opt out, HELP for help.",
