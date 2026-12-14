@@ -68,18 +68,6 @@ export function ThanksView({ funnel: f }: { funnel: FunnelConfig }) {
           </h1>
           <p className="funnel-display mx-auto mt-4 max-w-[520px] text-balance text-center text-[22px] font-bold leading-[1.2] text-[var(--gold)] sm:text-[28px]">{f.thanks.body}</p>
 
-          <ol className="mt-10 grid gap-5 rounded-[10px] bg-white/[0.06] p-5 sm:p-6">
-            {f.afterOptIn.steps.map((s, i) => (
-              <li key={s.title} className="grid grid-cols-[28px_1fr] gap-3">
-                <span className="funnel-display text-[22px] font-bold leading-none text-[var(--gold)]">{i + 1}</span>
-                <div>
-                  <p className="text-[17px] font-semibold">{s.title}</p>
-                  <p className="mt-0.5 text-[15px] leading-relaxed text-white/70">{s.body}</p>
-                </div>
-              </li>
-            ))}
-          </ol>
-
           <p className="mt-8 text-center text-[15px] text-white/70">
             {f.thanks.fallback}{" "}
             <a href={f.phoneHref} className="font-semibold text-white underline decoration-white/30 underline-offset-4 hover:text-[var(--gold)]">
