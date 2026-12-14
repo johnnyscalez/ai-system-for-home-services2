@@ -46,7 +46,7 @@ export function FunnelPage({ funnel, serviceZips }: { funnel: FunnelConfig; serv
           {f.hero.banner ? <p className="mt-4 text-center text-[14px] font-semibold text-[var(--gold)]">{f.hero.banner}</p> : null}
           <h1 className="funnel-display mt-4 text-balance text-center text-[34px] font-bold leading-[1.1] tracking-[-0.015em] sm:-mx-24 sm:mt-8 sm:text-[58px]">
             <span className="block">{f.hero.headline[0]}</span>
-            <span className="block text-[var(--gold)]">{f.hero.headline[1]}</span>
+            <span className="mt-2 block text-[22px] leading-[1.2] tracking-normal text-[var(--gold)] sm:mt-3 sm:text-[32px]">{f.hero.headline[1]}</span>
           </h1>
           <p className="mx-auto mt-3 max-w-[520px] text-balance text-center text-[16px] leading-snug text-white/85 sm:mt-4 sm:text-[18px]">
             {f.hero.subline}

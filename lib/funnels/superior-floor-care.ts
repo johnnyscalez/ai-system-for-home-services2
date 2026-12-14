@@ -69,7 +69,7 @@ export const superiorFloorCare: FunnelConfig = {
     image: `${IMG}/job-kitchen-oak.jpg`,
     imageAlt: "Dark oak hardwood running through a kitchen and hall, refinished by Superior Floor Care",
     banner: null,
-    headline: ["New floors in Cincinnati.", "10% off and free tear-out."],
+    headline: ["New floors in Cincinnati.", "Get 10% Off, Free Tear-Out & Free Quote"],
     subline:
       "On projects over 500\u00a0sq\u00a0ft. Brian, the owner, brings samples to your home for a free measure. Monthly payments available.",
     quizNote: "takes 30 seconds",
