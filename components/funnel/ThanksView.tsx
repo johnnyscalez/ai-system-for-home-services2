@@ -66,7 +66,7 @@ export function ThanksView({ funnel: f }: { funnel: FunnelConfig }) {
           <h1 className="funnel-display mt-8 text-center text-[36px] font-bold leading-[1.08] sm:text-[48px]">
             {f.thanks.title}
           </h1>
-          <p className="funnel-display mx-auto mt-4 max-w-[520px] text-balance text-center text-[22px] font-bold leading-[1.2] text-[var(--gold)] sm:text-[28px]">{f.thanks.body}</p>
+          <p className="funnel-display mx-auto mt-5 max-w-[600px] text-balance text-center text-[30px] font-bold leading-[1.15] text-[var(--gold)] sm:text-[42px]">{f.thanks.body}</p>
 
           <p className="mt-8 text-center text-[15px] text-white/70">
             {f.thanks.fallback}{" "}
