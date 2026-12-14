@@ -45,7 +45,15 @@ export function ThanksView({ funnel: f }: { funnel: FunnelConfig }) {
   }, [f.metaPixelId])
 
   return (
-    <div className={`${funnelDisplay.variable} funnel-root funnel-grain funnel-dark min-h-[100svh] bg-[var(--walnut)] text-white`}>
+    <div className={`${funnelDisplay.variable} funnel-root funnel-grain funnel-dark relative isolate min-h-[100svh] bg-[var(--walnut)] text-white`}>
+      {/* Same background as the landing page hero: the job photo under the walnut gradient, held in place while the page scrolls. */}
+      <div aria-hidden className="pointer-events-none fixed inset-0 -z-10">
+        <Image src={f.hero.image} alt="" fill priority sizes="100vw" className="object-cover object-[50%_40%] opacity-45" />
+        <div
+          className="absolute inset-0"
+          style={{ background: "linear-gradient(180deg, rgba(31,21,14,0.55) 0%, rgba(31,21,14,0.82) 45%, rgba(31,21,14,0.97) 100%)" }}
+        />
+      </div>
       <div className="mx-auto flex min-h-[100svh] max-w-[620px] flex-col px-5 pb-10 pt-6">
         <div className="flex justify-center">
           <Image src={f.logo.src} alt={f.logo.alt} width={f.logo.width} height={f.logo.height} className="h-[46px] w-auto" priority />
@@ -57,10 +65,8 @@ export function ThanksView({ funnel: f }: { funnel: FunnelConfig }) {
           </div>
           <h1 className="funnel-display mt-8 text-center text-[36px] font-bold leading-[1.08] sm:text-[48px]">
             {f.thanks.title}
-            {name ? "," : ""}
-            {name ? <span className="block text-[var(--gold)]">{name}.</span> : "."}
           </h1>
-          <p className="mx-auto mt-4 max-w-[460px] text-center text-[18px] leading-snug text-white/85">{f.thanks.body}</p>
+          <p className="funnel-display mx-auto mt-4 max-w-[520px] text-balance text-center text-[22px] font-bold leading-[1.2] text-[var(--gold)] sm:text-[28px]">{f.thanks.body}</p>
 
           <ol className="mt-10 grid gap-5 rounded-[10px] bg-white/[0.06] p-5 sm:p-6">
             {f.afterOptIn.steps.map((s, i) => (

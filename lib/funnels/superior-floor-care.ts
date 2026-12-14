@@ -311,8 +311,8 @@ export const superiorFloorCare: FunnelConfig = {
     button: "See my measure times",
   },
   thanks: {
-    title: "Check your phone",
-    body: "Mia, Superior Floor Care's AI assistant, is texting you now with two times for Brian's free measure.",
+    title: "We Sent You a Message!",
+    body: "When Should We Come By With Your Samples For a Free Quote?",
     fallback: "No text within 5 minutes? Call or text Brian at",
   },
 }
