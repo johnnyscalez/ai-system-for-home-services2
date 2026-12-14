@@ -254,4 +254,12 @@ export const superiorFloorCare: FunnelConfig = {
     body: "When Should We Come By With Your Samples For a Free Quote?",
     fallback: "No text within 5 minutes? Call or text Brian at",
   },
+  booking: {
+    title: "Pick a time that works",
+    body: "Brian's open times for the free in-home measure. Tap one and it's booked. He brings the samples to you.",
+    addressLabel: "Street address of the home",
+    button: "Book my free measure",
+    doneTitle: "You're booked",
+    doneBody: "Brian will see you {when}. A confirmation text is on its way. Need to change it? Just reply to that text.",
+  },
 }

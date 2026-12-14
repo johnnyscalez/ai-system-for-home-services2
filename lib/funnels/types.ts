@@ -174,4 +174,17 @@ export type FunnelConfig = {
     body: string
     fallback: string
   }
+  /** Self-booking calendar on the thank-you page (Dec 14, 2026): the homeowner
+      picks a measure time from the same openings the assistant would offer.
+      null/absent = no calendar (the assistant texts times as before). */
+  booking?: {
+    title: string
+    body: string
+    /** Label over the street-address field. */
+    addressLabel: string
+    button: string
+    /** Shown once booked. {when} is replaced with the day and time. */
+    doneTitle: string
+    doneBody: string
+  } | null
 }

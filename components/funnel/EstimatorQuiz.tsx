@@ -145,6 +145,7 @@ export function EstimatorQuiz({ funnel, serviceZips }: { funnel: FunnelConfig; s
       if (!dry || qs.get("test_event_code")) pixelLead(funnel.metaPixelId, eventId, { content_name: funnel.quiz.formId })
       try {
         sessionStorage.setItem(`funnel:${funnel.slug}:name`, firstName.trim())
+        if (typeof out.booking_token === "string") sessionStorage.setItem(`funnel:${funnel.slug}:book`, out.booking_token)
       } catch {}
       // On the client's own domain the page lives at "/", so its thank-you page is "/thanks".
       const onClientDomain = !window.location.pathname.startsWith("/f/")

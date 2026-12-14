@@ -7,6 +7,7 @@ import { funnelDisplay } from "@/app/f/fonts"
 import { PlankFloor } from "./PlankFloor"
 import { pixelPageView } from "@/lib/funnels/pixel"
 import { GoogleG, Stars } from "./FunnelPage"
+import { BookingCalendar } from "./BookingCalendar"
 import "./funnel.css"
 
 // Thank-you page (blueprint §5, whiteboard Part 4): the promise ("check your
@@ -24,6 +25,18 @@ export function ThanksView({ funnel: f }: { funnel: FunnelConfig }) {
     () => {
       try {
         return sessionStorage.getItem(`funnel:${f.slug}:name`)
+      } catch {
+        return null
+      }
+    },
+    () => null,
+  )
+  // Signed booking handle from the quiz (only when this funnel has a calendar).
+  const bookToken = useSyncExternalStore(
+    noSubscribe,
+    () => {
+      try {
+        return sessionStorage.getItem(`funnel:${f.slug}:book`)
       } catch {
         return null
       }
@@ -67,6 +80,8 @@ export function ThanksView({ funnel: f }: { funnel: FunnelConfig }) {
             {f.thanks.title}
           </h1>
           <p className="funnel-display mx-auto mt-5 max-w-[600px] text-balance text-center text-[30px] font-bold leading-[1.15] text-[var(--gold)] sm:text-[42px]">{f.thanks.body}</p>
+
+          {f.booking && bookToken ? <BookingCalendar funnel={f} token={bookToken} /> : null}
 
           <p className="mt-8 text-center text-[15px] text-white/70">
             {f.thanks.fallback}{" "}

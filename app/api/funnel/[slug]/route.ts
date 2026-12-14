@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { createServiceRoleClient } from "@/lib/supabase-server"
 import { getFunnel } from "@/lib/funnels"
 import { sendCapiLead } from "@/lib/funnels/capi"
+import { signBookingToken } from "@/lib/funnels/booking"
 
 // Submit endpoint for the client estimator funnels at /f/<slug>.
 //
@@ -127,5 +128,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
     })
   }
   if (isDry) return NextResponse.json({ ok: true, dry_run: out })
-  return NextResponse.json({ ok: true })
+  // A signed handle on the new lead, so the thank-you page can offer the
+  // self-booking calendar for exactly this person (lib/funnels/booking.ts).
+  const leadId = typeof out.lead_id === "string" ? out.lead_id : null
+  const booking_token = funnel.booking && leadId ? signBookingToken(leadId, funnel.companyId) : undefined
+  return NextResponse.json({ ok: true, booking_token })
 }
