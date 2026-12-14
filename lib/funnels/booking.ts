@@ -68,8 +68,33 @@ function leadTz(lead: LeadRow): string {
   return lead.timezone || zipToTimeZone(lead.zip) || "America/New_York"
 }
 
+/** Arrival windows → bookable start times (Jonathan, Dec 14, 2026: "real
+    time slots between hours, not 3-hour windows"). Each window is cut into
+    job-length steps: 3–6 PM with 60-minute measures → 3, 4 and 5 PM. All of a
+    window's times share that window's capacity (one job per window per tech,
+    lib/technician-booking.ts), so booking 4 PM takes 3 and 5 PM off the list
+    too, exactly as the assistant's window booking would. */
+async function jobMinutes(companyId: string): Promise<number> {
+  const { data } = await createServiceRoleClient()
+    .from("ai_agent_config").select("job_duration_min").eq("company_id", companyId).maybeSingle()
+  const m = Number(data?.job_duration_min)
+  return Number.isFinite(m) && m >= 30 ? m : 60
+}
+
+function toHourly(slots: FunnelSlot[], minutes: number): FunnelSlot[] {
+  const step = minutes * 60_000
+  const out: FunnelSlot[] = []
+  for (const s of slots) {
+    const a = Date.parse(s.isoStart), z = Date.parse(s.isoEnd)
+    const cut: FunnelSlot[] = []
+    for (let t = a; t + step <= z; t += step) cut.push({ ...s, isoStart: new Date(t).toISOString(), isoEnd: new Date(t + step).toISOString() })
+    out.push(...(cut.length ? cut : [s])) // a window shorter than one job stays as it is
+  }
+  return out
+}
+
 /** Same source the assistant uses: the company's GHL calendar when it has one,
-    otherwise the technician router. */
+    otherwise the technician router (cut into start times, see toHourly). */
 async function openSlots(companyId: string, lead: LeadRow): Promise<FunnelSlot[]> {
   const tz = leadTz(lead)
   try {
@@ -82,8 +107,12 @@ async function openSlots(companyId: string, lead: LeadRow): Promise<FunnelSlot[]
   } catch (err) {
     console.error("[funnel-booking] GHL slot lookup failed, falling back to techs:", err)
   }
-  const r = await findSlotsForLead(companyId, lead.job_type, lead.zip, lead.timezone, lead.id || null, 40)
-  return r.found ? r.slots.map((s) => ({ isoStart: s.isoStart, isoEnd: s.isoEnd, techId: s.techId, techName: s.techName })) : []
+  const [r, minutes] = await Promise.all([
+    findSlotsForLead(companyId, lead.job_type, lead.zip, lead.timezone, lead.id || null, 40),
+    jobMinutes(companyId),
+  ])
+  if (!r.found) return []
+  return toHourly(r.slots.map((s) => ({ isoStart: s.isoStart, isoEnd: s.isoEnd, techId: s.techId, techName: s.techName })), minutes)
 }
 
 export async function getFunnelSlots(companyId: string, leadId: string) {
@@ -124,16 +153,54 @@ export async function getPreviewSlots(companyId: string, zip: string) {
 
 export type BookResult =
   | { ok: true; scheduledAt: string; already?: boolean }
-  | { ok: false; error: "not_found" | "slot_taken" | "address" | "server" }
+  | { ok: false; error: "not_found" | "slot_taken" | "address" | "zip" | "area" | "server" }
 
-export async function bookFunnelSlot(companyId: string, leadId: string, isoStart: string, street: string): Promise<BookResult> {
+export type HomeAddress = { street: string; city?: string | null; zip: string }
+
+/** State from the ZIP's first digits (the regions our clients serve), so the
+    saved address reads like a real one. Unknown → left out. */
+function stateForZip(zip: string): string | null {
+  const p = Number(zip.slice(0, 3))
+  if (p >= 430 && p <= 459) return "OH"
+  if (p >= 400 && p <= 427) return "KY"
+  if (p >= 460 && p <= 479) return "IN"
+  return null
+}
+
+const clean = (v: string | null | undefined, max: number) => (v ?? "").replace(/\s+/g, " ").trim().slice(0, max)
+
+/** The homeowner's address onto their GHL contact (the same contact the quiz
+    lead resolves to by phone), so GHL, our lead and the appointment all agree. */
+async function syncGhlAddress(companyId: string, leadId: string, a: { street: string; city: string; state: string | null; zip: string }) {
+  const { ensureLeadGhlContact } = await import("@/lib/ghl")
+  const link = await ensureLeadGhlContact(companyId, leadId)
+  if (!link) return
+  const res = await fetch(`https://services.leadconnectorhq.com/contacts/${link.contactId}`, {
+    method: "PUT",
+    headers: { Authorization: `Bearer ${link.conn.api_key}`, Version: "2021-07-28", "Content-Type": "application/json" },
+    body: JSON.stringify({ address1: a.street, ...(a.city ? { city: a.city } : {}), ...(a.state ? { state: a.state } : {}), postalCode: a.zip }),
+  })
+  if (!res.ok) console.error("[funnel-booking] GHL address update failed", res.status, (await res.text().catch(() => "")).slice(0, 200))
+}
+
+export async function bookFunnelSlot(companyId: string, leadId: string, isoStart: string, home: HomeAddress): Promise<BookResult> {
   const db = createServiceRoleClient()
-  const lead = await loadLead(leadId, companyId)
-  if (!lead) return { ok: false, error: "not_found" }
+  const found = await loadLead(leadId, companyId)
+  if (!found) return { ok: false, error: "not_found" }
 
-  const addr = street.replace(/\s+/g, " ").trim().slice(0, 160)
-  if (addr.length < 5 || !/\d/.test(addr)) return { ok: false, error: "address" }
-  const fullAddress = lead.zip && !addr.includes(lead.zip) ? `${addr} ${lead.zip}` : addr
+  const street = clean(home.street, 120)
+  const city = clean(home.city, 60)
+  const zip = clean(home.zip, 10).slice(0, 5)
+  if (street.length < 5 || !/\d/.test(street)) return { ok: false, error: "address" }
+  if (!/^\d{5}$/.test(zip)) return { ok: false, error: "zip" }
+  // Only homes in the company's service area (the quiz no longer asks the ZIP).
+  const { data: co } = await db.from("companies").select("service_area_zips").eq("id", companyId).maybeSingle()
+  const area = (co?.service_area_zips as string[] | null) ?? []
+  if (area.length && !area.includes(zip)) return { ok: false, error: "area" }
+  const state = stateForZip(zip)
+  const fullAddress = [street, city, [state, zip].filter(Boolean).join(" ")].filter(Boolean).join(", ")
+  // Check the times for THIS home (its ZIP decides area and time zone).
+  const lead: LeadRow = { ...found, zip }
 
   // Already booked (double tap, back button, or the assistant got there first):
   // never a second appointment.
@@ -149,6 +216,15 @@ export async function bookFunnelSlot(companyId: string, leadId: string, isoStart
   const want = Date.parse(isoStart)
   const slot = fresh.find((s) => Math.abs(Date.parse(s.isoStart) - want) < 60_000)
   if (!slot) return { ok: false, error: "slot_taken" }
+  // Record the time as offered to this lead (the assistant's selected_slots
+  // map): a lead who picked before the quiz books without a slots call, and
+  // the engine only books an open (unanchored) day at a time it offered.
+  {
+    const { data: cur } = await db.from("leads").select("selected_slots").eq("id", leadId).maybeSingle()
+    const map = { ...((cur?.selected_slots as Record<string, unknown> | null) ?? {}) }
+    map[slot.isoStart.substring(0, 16)] = { tech_id: slot.techId, tech_name: slot.techName, iso: slot.isoStart }
+    await db.from("leads").update({ selected_slots: map }).eq("id", leadId)
+  }
   if (slot.techId) {
     const free = await techCanTakeBooking(slot.techId, lead.job_type, lead.zip, slot.isoStart, leadId).catch(() => false)
     if (!free) return { ok: false, error: "slot_taken" }
@@ -200,8 +276,16 @@ export async function bookFunnelSlot(companyId: string, leadId: string, isoStart
     console.error("[funnel-booking] GHL mirror failed:", err)
   }
 
-  await db.from("leads").update({ status: "appointment_booked", last_message_at: new Date().toISOString() }).eq("id", leadId)
-  await db.from("leads").update({ address: fullAddress }).eq("id", leadId).is("address", null)
+  // One contact: the quiz lead gets the home's address and ZIP (what the
+  // homeowner just typed wins), and the same goes onto their GHL contact.
+  await db.from("leads").update({
+    status: "appointment_booked",
+    address: fullAddress,
+    zip,
+    ...(found.timezone ? {} : { timezone: leadTz(lead) }),
+    last_message_at: new Date().toISOString(),
+  }).eq("id", leadId)
+  await syncGhlAddress(companyId, leadId, { street, city, state, zip }).catch((e) => console.error("[funnel-booking] GHL address sync failed:", e))
 
   // The confirmation text below is logged in the thread (sent_by: reminder),
   // so the assistant sees the booking before the lead's next reply.

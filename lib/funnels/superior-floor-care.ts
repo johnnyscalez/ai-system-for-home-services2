@@ -256,12 +256,13 @@ export const superiorFloorCare: FunnelConfig = {
   },
   booking: {
     title: "Pick a time that works",
-    body: "Brian's open times for the free in-home measure. Tap one and it's booked. He brings the samples to you.",
-    addressLabel: "Street address of the home",
+    body: "Brian's open times for the free in-home measure. He brings the samples to you, so pick a day, a time and the home's address.",
+    addressLabel: "Street address",
     button: "Book my free measure",
     doneTitle: "You're booked",
     doneBody: "Brian will see you {when}. A confirmation text is on its way. Need to change it? Just reply to that text.",
     previewZip: "45202",
-    previewButton: "Grab this time",
+    previewButton: "Book this time",
+    previewNote: "Next: 2 quick questions and your phone number, then your time is booked.",
   },
 }

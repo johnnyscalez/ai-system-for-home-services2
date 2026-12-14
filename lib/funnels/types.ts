@@ -191,5 +191,7 @@ export type FunnelConfig = {
     previewZip: string
     /** Preview mode: button under a picked time that sends them to the quiz. */
     previewButton: string
+    /** Preview mode: one line under that button (what happens next). */
+    previewNote: string
   } | null
 }
