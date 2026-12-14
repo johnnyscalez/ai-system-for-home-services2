@@ -52,6 +52,7 @@ function clientFunnelHost(request: NextRequest): NextResponse | null {
     path === `/f/${funnel.slug}` ||
     path.startsWith(`/f/${funnel.slug}/`) ||
     path === `/api/funnel/${funnel.slug}` ||
+    path.startsWith(`/api/funnel/${funnel.slug}/`) ||
     path.startsWith("/_next/") ||
     path.startsWith("/funnels/") ||
     path.startsWith(`/legal/${funnel.companyId}/`) ||
