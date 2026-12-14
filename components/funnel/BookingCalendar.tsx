@@ -5,9 +5,9 @@ import type { FunnelConfig } from "@/lib/funnels"
 
 // Self-booking calendar on the thank-you page (Dec 14, 2026). Shows the same
 // openings the assistant would text (lib/funnels/booking.ts), in the
-// homeowner's own time zone, and books the one they tap. Styled for the dark
-// walnut thank-you page: white/[0.06] panels, gold for the chosen item,
-// white CTA that turns gold, Poppins display headings.
+// homeowner's own time zone, and books the one they tap. A white card like the
+// landing page quiz (Jonathan, Dec 14, 2026): ink text, the chosen day and
+// time filled ink, ink CTA, Poppins display headings.
 
 type Slot = { start: string; end: string }
 type Load =
@@ -134,13 +134,13 @@ export function BookingCalendar({ funnel: f, token }: { funnel: FunnelConfig; to
 
   if (load.s === "booked") {
     return (
-      <section className="mt-10 rounded-[10px] border border-[var(--gold)]/40 bg-white/[0.06] p-6 text-center">
+      <section className="mt-10 rounded-[10px] bg-white p-6 text-center text-[var(--ink)] shadow-[0_2px_6px_rgba(15,9,5,0.35)]">
         <svg className="mx-auto" width="40" height="40" viewBox="0 0 40 40" aria-hidden>
-          <circle cx="20" cy="20" r="19" fill="none" stroke="var(--gold)" strokeWidth="2" />
-          <path d="M12 20.5l5.5 5.5L28.5 14" fill="none" stroke="var(--gold)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+          <circle cx="20" cy="20" r="19" fill="none" stroke="var(--ochre)" strokeWidth="2" />
+          <path d="M12 20.5l5.5 5.5L28.5 14" fill="none" stroke="var(--ochre)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
         <h2 className="funnel-display mt-4 text-[28px] font-bold leading-tight">{b.doneTitle}</h2>
-        <p className="mx-auto mt-2 max-w-[420px] text-[16px] leading-relaxed text-white/80">
+        <p className="mx-auto mt-2 max-w-[420px] text-[16px] leading-relaxed text-[var(--ink-2)]">
           {b.doneBody.replace("{when}", whenLabel(load.at, load.tz, load.end))}
         </p>
       </section>
@@ -148,16 +148,16 @@ export function BookingCalendar({ funnel: f, token }: { funnel: FunnelConfig; to
   }
 
   return (
-    <section className="mt-10 rounded-[10px] bg-white/[0.06] p-5 sm:p-6" aria-labelledby="book-title">
+    <section className="mt-10 rounded-[10px] bg-white p-5 text-[var(--ink)] shadow-[0_2px_6px_rgba(15,9,5,0.35)] sm:p-6" aria-labelledby="book-title">
       <h2 id="book-title" className="funnel-display text-[26px] font-bold leading-tight sm:text-[30px]">
         {b.title}
       </h2>
-      <p className="mt-2 text-[15px] leading-relaxed text-white/70">{b.body}</p>
+      <p className="mt-2 text-[15px] leading-relaxed text-[var(--ink-2)]">{b.body}</p>
 
       {load.s === "loading" ? (
         <div className="mt-6 grid grid-cols-4 gap-2" aria-busy>
           {Array.from({ length: 4 }).map((_, i) => (
-            <div key={i} className="h-[64px] animate-pulse rounded-[8px] bg-white/[0.07]" />
+            <div key={i} className="h-[64px] animate-pulse rounded-[8px] bg-[var(--oak-tint)]" />
           ))}
         </div>
       ) : (
@@ -177,17 +177,17 @@ export function BookingCalendar({ funnel: f, token }: { funnel: FunnelConfig; to
                     setErr(null)
                   }}
                   className={`flex h-[64px] min-w-[74px] shrink-0 flex-col items-center justify-center rounded-[8px] border transition-colors ${
-                    on ? "border-[var(--gold)] bg-[var(--gold)] text-[var(--ink)]" : "border-white/15 text-white hover:border-white/40"
+                    on ? "border-[var(--ink)] bg-[var(--ink)] text-white" : "border-[rgba(36,24,17,0.18)] text-[var(--ink)] hover:border-[rgba(36,24,17,0.4)] hover:bg-[var(--oak-tint)]"
                   }`}
                 >
-                  <span className={`text-[12px] font-semibold uppercase tracking-wide ${on ? "text-[var(--ink)]/70" : "text-white/60"}`}>{d.wd}</span>
+                  <span className={`text-[12px] font-semibold uppercase tracking-wide ${on ? "text-white/70" : "text-[var(--ink-2)]"}`}>{d.wd}</span>
                   <span className="funnel-display text-[17px] font-bold">{d.md}</span>
                 </button>
               )
             })}
           </div>
 
-          <p className="mt-5 text-[13px] font-semibold text-[var(--gold)]">Arrival window</p>
+          <p className="mt-5 text-[13px] font-semibold text-[var(--ochre)]">Arrival window</p>
           <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
             {daySlots.map((s) => {
               const on = pick?.start === s.start
@@ -201,7 +201,7 @@ export function BookingCalendar({ funnel: f, token }: { funnel: FunnelConfig; to
                   }}
                   aria-pressed={on}
                   className={`h-[52px] rounded-[8px] border text-[16px] font-semibold transition-colors ${
-                    on ? "border-[var(--gold)] bg-[var(--gold)]/15 text-[var(--gold)]" : "border-white/15 text-white hover:border-white/40"
+                    on ? "border-[var(--ink)] bg-[var(--ink)] text-white" : "border-[rgba(36,24,17,0.18)] text-[var(--ink)] hover:border-[rgba(36,24,17,0.4)] hover:bg-[var(--oak-tint)]"
                   }`}
                 >
                   {windowLabel(s, load.tz)}
@@ -213,13 +213,13 @@ export function BookingCalendar({ funnel: f, token }: { funnel: FunnelConfig; to
           {pick && load.preview ? (
             <a
               href={quizHref()}
-              className="funnel-cta mt-6 flex h-[56px] w-full items-center justify-center rounded-[6px] bg-white text-[17px] font-semibold text-[var(--ink)] hover:bg-[var(--gold)]"
+              className="funnel-cta mt-6 flex h-[56px] w-full items-center justify-center rounded-[6px] bg-[var(--ink)] text-[17px] font-semibold text-white hover:bg-[#3a281c]"
             >
               {`${b.previewButton} · ${dayLabel(pick.start, load.tz).wd} ${windowLabel(pick, load.tz)}`}
             </a>
           ) : pick ? (
             <div className="mt-6">
-              <label htmlFor="book-street" className="text-[14px] font-semibold text-white/85">
+              <label htmlFor="book-street" className="text-[14px] font-semibold text-[var(--ink)]">
                 {b.addressLabel}
               </label>
               <input
@@ -229,13 +229,13 @@ export function BookingCalendar({ funnel: f, token }: { funnel: FunnelConfig; to
                 value={street}
                 onChange={(e) => setStreet(e.target.value)}
                 placeholder="1234 Oak St"
-                className="mt-2 h-[52px] w-full rounded-[6px] border border-white/20 bg-white/[0.04] px-4 text-[16px] text-white placeholder:text-white/35 focus:border-[var(--gold)] focus:outline-none"
+                className="mt-2 h-[52px] w-full rounded-[6px] border border-[rgba(36,24,17,0.25)] bg-white px-4 text-[16px] text-[var(--ink)] placeholder:text-[rgba(36,24,17,0.4)] focus:border-[var(--ink)] focus:outline-none"
               />
               <button
                 type="button"
                 onClick={book}
                 disabled={busy || street.trim().length < 5}
-                className="funnel-cta mt-4 h-[56px] w-full rounded-[6px] bg-white text-[17px] font-semibold text-[var(--ink)] hover:bg-[var(--gold)] disabled:bg-white/15 disabled:text-white/45"
+                className="funnel-cta mt-4 h-[56px] w-full rounded-[6px] bg-[var(--ink)] text-[17px] font-semibold text-white hover:bg-[#3a281c] disabled:bg-[rgba(36,24,17,0.14)] disabled:text-[var(--ink-2)]"
               >
                 {busy ? "Booking…" : `${b.button} · ${dayLabel(pick.start, load.tz).wd} ${windowLabel(pick, load.tz)}`}
               </button>
@@ -243,7 +243,7 @@ export function BookingCalendar({ funnel: f, token }: { funnel: FunnelConfig; to
           ) : null}
 
           {err ? (
-            <p className="mt-3 text-[14px] text-[#f2a58e]" role="alert">
+            <p className="mt-3 text-[14px] text-[#9b2c1f]" role="alert">
               {err}
             </p>
           ) : null}
