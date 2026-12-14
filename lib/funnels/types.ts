@@ -186,5 +186,10 @@ export type FunnelConfig = {
     /** Shown once booked. {when} is replaced with the day and time. */
     doneTitle: string
     doneBody: string
+    /** A served ZIP used to show real open times to a visitor who has not
+        done the quiz yet (no lead, nothing saved). */
+    previewZip: string
+    /** Preview mode: button under a picked time that sends them to the quiz. */
+    previewButton: string
   } | null
 }

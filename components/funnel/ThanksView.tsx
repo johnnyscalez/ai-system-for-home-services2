@@ -81,7 +81,7 @@ export function ThanksView({ funnel: f }: { funnel: FunnelConfig }) {
           </h1>
           <p className="funnel-display mx-auto mt-5 max-w-[600px] text-balance text-center text-[30px] font-bold leading-[1.15] text-[var(--gold)] sm:text-[42px]">{f.thanks.body}</p>
 
-          {f.booking && bookToken ? <BookingCalendar funnel={f} token={bookToken} /> : null}
+          {f.booking ? <BookingCalendar funnel={f} token={bookToken} /> : null}
 
           <p className="mt-8 text-center text-[15px] text-white/70">
             {f.thanks.fallback}{" "}

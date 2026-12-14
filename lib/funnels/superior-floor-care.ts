@@ -261,5 +261,7 @@ export const superiorFloorCare: FunnelConfig = {
     button: "Book my free measure",
     doneTitle: "You're booked",
     doneBody: "Brian will see you {when}. A confirmation text is on its way. Need to change it? Just reply to that text.",
+    previewZip: "45202",
+    previewButton: "Grab this time",
   },
 }

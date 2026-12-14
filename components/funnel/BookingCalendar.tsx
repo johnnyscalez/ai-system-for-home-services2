@@ -12,7 +12,7 @@ import type { FunnelConfig } from "@/lib/funnels"
 type Slot = { start: string; end: string }
 type Load =
   | { s: "loading" }
-  | { s: "ready"; tz: string; slots: Slot[] }
+  | { s: "ready"; tz: string; slots: Slot[]; preview?: boolean }
   | { s: "booked"; tz: string; at: string; end?: string }
   | { s: "none" }
 
@@ -55,7 +55,13 @@ function whenLabel(iso: string, tz: string, end?: string) {
   return `${day} at ${hour(iso, tz)}`
 }
 
-export function BookingCalendar({ funnel: f, token }: { funnel: FunnelConfig; token: string }) {
+/** The landing page's quiz: /f/{slug}/thanks → /f/{slug}#quiz, /thanks → /#quiz. */
+function quizHref() {
+  const base = window.location.pathname.replace(/\/thanks\/?$/, "") || "/"
+  return `${base}${window.location.search}#quiz`
+}
+
+export function BookingCalendar({ funnel: f, token }: { funnel: FunnelConfig; token: string | null }) {
   const b = f.booking!
   const [load, setLoad] = useState<Load>({ s: "loading" })
   const [day, setDay] = useState<string | null>(null)
@@ -66,14 +72,14 @@ export function BookingCalendar({ funnel: f, token }: { funnel: FunnelConfig; to
 
   useEffect(() => {
     let off = false
-    fetch(`/api/funnel/${f.slug}/slots?t=${encodeURIComponent(token)}`)
+    fetch(`/api/funnel/${f.slug}/slots?t=${encodeURIComponent(token ?? "")}`)
       .then((r) => (r.ok ? r.json() : null))
       .then((j) => {
         if (off) return
         if (!j?.ok) return setLoad({ s: "none" })
         if (j.booked) return setLoad({ s: "booked", tz: j.timezone, at: j.booked })
         if (!j.slots?.length) return setLoad({ s: "none" })
-        setLoad({ s: "ready", tz: j.timezone, slots: j.slots })
+        setLoad({ s: "ready", tz: j.timezone, slots: j.slots, preview: !!j.preview })
       })
       .catch(() => !off && setLoad({ s: "none" }))
     return () => {
@@ -115,7 +121,7 @@ export function BookingCalendar({ funnel: f, token }: { funnel: FunnelConfig; to
       if (code === "slot_taken") {
         setPick(null)
         // Refresh the openings so the taken one disappears.
-        const fresh = await fetch(`/api/funnel/${f.slug}/slots?t=${encodeURIComponent(token)}`).then((x) => x.json()).catch(() => null)
+        const fresh = await fetch(`/api/funnel/${f.slug}/slots?t=${encodeURIComponent(token ?? "")}`).then((x) => x.json()).catch(() => null)
         if (fresh?.ok && fresh.slots?.length) setLoad({ s: "ready", tz: fresh.timezone, slots: fresh.slots })
       }
     } finally {
@@ -204,7 +210,14 @@ export function BookingCalendar({ funnel: f, token }: { funnel: FunnelConfig; to
             })}
           </div>
 
-          {pick ? (
+          {pick && load.preview ? (
+            <a
+              href={quizHref()}
+              className="funnel-cta mt-6 flex h-[56px] w-full items-center justify-center rounded-[6px] bg-white text-[17px] font-semibold text-[var(--ink)] hover:bg-[var(--gold)]"
+            >
+              {`${b.previewButton} · ${dayLabel(pick.start, load.tz).wd} ${windowLabel(pick, load.tz)}`}
+            </a>
+          ) : pick ? (
             <div className="mt-6">
               <label htmlFor="book-street" className="text-[14px] font-semibold text-white/85">
                 {b.addressLabel}

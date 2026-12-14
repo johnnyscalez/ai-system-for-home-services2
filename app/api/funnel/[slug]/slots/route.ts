@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { getFunnel } from "@/lib/funnels"
-import { getFunnelSlots, readBookingToken } from "@/lib/funnels/booking"
+import { getFunnelSlots, getPreviewSlots, readBookingToken } from "@/lib/funnels/booking"
 
 // Open measure times for the lead who just finished this funnel's quiz.
 // Same source and rules as the assistant's offers (see lib/funnels/booking.ts).
@@ -11,8 +11,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ slug
   const funnel = getFunnel(slug)
   if (!funnel?.booking) return NextResponse.json({ error: "Not found" }, { status: 404 })
   const leadId = readBookingToken(req.nextUrl.searchParams.get("t") ?? "", funnel.companyId)
-  if (!leadId) return NextResponse.json({ error: "expired" }, { status: 401 })
-  const out = await getFunnelSlots(funnel.companyId, leadId).catch((e) => {
+  // No quiz yet (or an old page): show the real open times read-only; the
+  // page sends them through the quiz to book (a booking needs a lead).
+  const out = await (leadId ? getFunnelSlots(funnel.companyId, leadId) : getPreviewSlots(funnel.companyId, funnel.booking.previewZip)).catch((e) => {
     console.error(`[funnel ${slug}] slots failed`, e)
     return null
   })

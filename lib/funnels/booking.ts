@@ -82,7 +82,7 @@ async function openSlots(companyId: string, lead: LeadRow): Promise<FunnelSlot[]
   } catch (err) {
     console.error("[funnel-booking] GHL slot lookup failed, falling back to techs:", err)
   }
-  const r = await findSlotsForLead(companyId, lead.job_type, lead.zip, lead.timezone, lead.id, 40)
+  const r = await findSlotsForLead(companyId, lead.job_type, lead.zip, lead.timezone, lead.id || null, 40)
   return r.found ? r.slots.map((s) => ({ isoStart: s.isoStart, isoEnd: s.isoEnd, techId: s.techId, techName: s.techName })) : []
 }
 
@@ -109,6 +109,17 @@ export async function getFunnelSlots(companyId: string, leadId: string) {
     booked: existing?.scheduled_at ?? null,
     slots: slots.map((s) => ({ start: s.isoStart, end: s.isoEnd })),
   }
+}
+
+/** Open times for a visitor with no lead yet (they have not done the quiz):
+    the same source and rules, read-only, for one served ZIP. */
+export async function getPreviewSlots(companyId: string, zip: string) {
+  const tz = zipToTimeZone(zip) || "America/New_York"
+  const slots = await openSlots(companyId, {
+    id: "", company_id: companyId, first_name: null, last_name: null,
+    zip, address: null, job_type: null, timezone: tz, status: null,
+  })
+  return { ok: true as const, preview: true, timezone: tz, booked: null, slots: slots.map((s) => ({ start: s.isoStart, end: s.isoEnd })) }
 }
 
 export type BookResult =
