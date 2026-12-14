@@ -3,7 +3,7 @@ import { createServiceRoleClient } from "@/lib/supabase-server"
 import { processAndSave } from "@/lib/ai-engine"
 import { formatPhone } from "@/lib/twilio"
 import { companyFromWebhookSecret, getGhlConnection, sendGhlSms } from "@/lib/ghl"
-import { buildRepliedNotBookedSchedule } from "@/lib/sequences"
+import { reseedRepliedNotBooked } from "@/lib/sequences"
 import { notifyAppointmentBooked, notifyNeedsAttention } from "@/lib/notifications"
 
 // A lead replied inside GoHighLevel.
@@ -130,26 +130,13 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // They replied — the no-reply chase stops, and unless they just booked,
-    // the replied-not-booked cadence takes over.
-    await db.from("sequences").update({ status: "cancelled" })
-      .eq("lead_id", lead.id).eq("sequence_type", "no_reply").eq("status", "pending")
-
-    const terminal = ["closed", "closed_won", "closed_lost", "appointment_booked", "lost", "unqualified", "needs_attention", "cold"]
-    if (result.action?.type !== "book_appointment" && !terminal.includes(lead.status)) {
-      await db.from("sequences").update({ status: "cancelled" })
-        .eq("lead_id", lead.id).eq("sequence_type", "replied_not_booked").eq("status", "pending")
-      const { data: cfg } = await db
-        .from("ai_agent_config").select("timezone").eq("company_id", companyId).maybeSingle()
-      const steps = buildRepliedNotBookedSchedule(new Date(), cfg?.timezone ?? "America/New_York")
-      await db.from("sequences").insert(steps.map((s) => ({
-        lead_id: lead.id, company_id: companyId, sequence_type: "replied_not_booked",
-        step: s.step, scheduled_at: s.scheduledAt.toISOString(), status: "pending",
-      })))
-    } else {
-      await db.from("sequences").update({ status: "cancelled" })
-        .eq("lead_id", lead.id).eq("status", "pending")
-    }
+    // They replied: the no-reply chase stops, and the replied-not-booked
+    // cadence takes over unless this turn booked them, closed them or handed
+    // them to a person. Decided from the lead's status AFTER the turn (the
+    // shared rule in lib/sequences.ts). This route used to decide from the
+    // status before the turn, so a lead who was just told "Brian will call you"
+    // still got four follow-up texts scheduled (simulation, 2026-12-14).
+    await reseedRepliedNotBooked(db, lead.id, companyId, result.action as { type?: string; status?: string } | undefined)
 
     if ((result.action?.type === "book_appointment" && result.action.outcome !== "noop") || result.action?.type === "reschedule_appointment") {
       const { sendConfirmations } = await import("@/lib/appointment-reminders")
@@ -173,7 +160,7 @@ export async function POST(req: NextRequest) {
         .from("leads").select("first_name, last_name, phone").eq("id", lead.id).single()
       if (l) {
         const name = `${l.first_name ?? ""} ${l.last_name ?? ""}`.trim() || l.phone
-        notifyNeedsAttention(companyId, name, l.phone).catch(() => {})
+        notifyNeedsAttention(companyId, name, l.phone, lead.id).catch(() => {})
       }
     }
   } catch (err) {

@@ -6,8 +6,8 @@ import { useId, useRef, useState } from "react"
 import { Loader2, MapPin, Plus, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { OFFER_CATALOG, offerHeadline } from "@/lib/intake"
-import type { OfferConfig, OfferType, QualifyingQuestion, QualificationRules, ServiceAreaPlace } from "@/lib/intake"
+import { OFFER_CATALOG, offerEntry, offerHeadline } from "@/lib/intake"
+import type { OfferCatalogEntry, OfferConfig, OfferType, QualifyingQuestion, QualificationRules, ServiceAreaPlace } from "@/lib/intake"
 import { JOB_TYPES, JOB_TYPE_LABELS } from "@/lib/job-types"
 import { cn } from "@/lib/utils"
 import { PROPERTY_SCOPES, US_STATES } from "./constants"
@@ -116,11 +116,21 @@ function AreaCombobox({
     finish(area ?? { name: s.text, state: s.secondary.match(/\b[A-Z]{2}\b/)?.[0] ?? null, placeId: s.placeId, kind: "typed" })
   }
 
-  function addTyped() {
+  async function addTyped() {
     const raw = query.trim().replace(/\s+/g, " ")
-    if (raw.length < 2) return
+    if (raw.length < 2 || adding) return
     const name = /,\s*[A-Za-z]{2}$/.test(raw) || !state || /^\d{5}$/.test(raw) ? raw : `${raw}, ${state}`
-    finish({ name, state: state || null, placeId: null, kind: "typed" })
+    // Find the typed name on the map, so it counts toward the zip codes leads are
+    // checked against. Not found (a misspelling): it is kept by name only.
+    setAdding(true)
+    let area: ServiceAreaPlace | null = null
+    try {
+      const res = await fetch(`/api/places/locate?name=${encodeURIComponent(name)}`)
+      if (res.ok) area = ((await res.json()) as { place?: ServiceAreaPlace }).place ?? null
+    } catch { /* keep it by name below */ }
+    setAdding(false)
+    finish(area ?? { name, state: state || null, placeId: null, kind: "typed" })
+    if (!area) setNote(`We could not find "${name}" on the map. It is saved by name. Check the spelling so leads there are matched correctly.`)
   }
 
   function onKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
@@ -429,17 +439,49 @@ export function StepCustomer({ data, setIntake }: StepProps) {
 
 // ── Step 5: offer ────────────────────────────────────────────────────────────
 
-const blankOffer = (type: OfferType): OfferConfig => ({ type, headline: "", amount: "", conditions: "", expires: "" })
+/** A new offer of this type. The owner's first name is filled in where the offer is made in their name. */
+function blankOffer(type: OfferType, ownerName?: string): OfferConfig {
+  const firstName = (ownerName ?? "").trim().split(/\s+/)[0] ?? ""
+  return { type, headline: "", amount: "", detail: type === "first_time_discount" ? firstName : "", conditions: "", expires: "" }
+}
 
-function OfferEditor({ offer, onChange, idPrefix }: { offer: OfferConfig; onChange: (o: OfferConfig) => void; idPrefix: string }) {
-  const entry = OFFER_CATALOG.find((o) => o.type === offer.type)
+function OfferExample({ text }: { text: string }) {
+  return (
+    <span className="mt-2 block text-xs leading-relaxed text-[#1A1614]">
+      <span className="font-medium text-muted-foreground">Example: </span>&ldquo;{text}&rdquo;
+    </span>
+  )
+}
+
+function OfferEditor({ offer, onChange, idPrefix, explain = false }: {
+  offer: OfferConfig
+  onChange: (o: OfferConfig) => void
+  idPrefix: string
+  /** Show what the offer is (for the extra offers, picked from a list without cards) */
+  explain?: boolean
+}) {
+  const entry = offerEntry(offer.type)
   const preview = offerHeadline(offer)
   const templateLine = offerHeadline({ ...offer, headline: "" })
   return (
     <div className="space-y-4">
-      {entry?.amountLabel && (
-        <TextField id={`${idPrefix}-amount`} label={entry.amountLabel} value={offer.amount ?? ""} placeholder={entry.amountPlaceholder}
-          onChange={(v) => onChange({ ...offer, amount: v })} maxLength={60} />
+      {explain && entry && (
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          {entry.description}
+          <OfferExample text={entry.example} />
+        </p>
+      )}
+      {(entry?.amountLabel || entry?.detailLabel) && (
+        <div className="grid gap-4 sm:grid-cols-2">
+          {entry.amountLabel && (
+            <TextField id={`${idPrefix}-amount`} label={entry.amountLabel} value={offer.amount ?? ""} placeholder={entry.amountPlaceholder}
+              onChange={(v) => onChange({ ...offer, amount: v })} maxLength={60} />
+          )}
+          {entry.detailLabel && (
+            <TextField id={`${idPrefix}-detail`} label={entry.detailLabel} value={offer.detail ?? ""} placeholder={entry.detailPlaceholder}
+              onChange={(v) => onChange({ ...offer, detail: v })} maxLength={120} />
+          )}
+        </div>
       )}
       <TextField id={`${idPrefix}-headline`} label={offer.type === "custom" ? "Your offer, in one line" : "Word it your own way"}
         optional={offer.type !== "custom"} value={offer.headline} maxLength={200}
@@ -464,12 +506,28 @@ export function StepOffer({ data, setIntake }: StepProps) {
   const offers = offersOf(data.intake)
   const set = (patch: Partial<typeof offers>) => setIntake({ offers: { ...offers, ...patch } })
   const primaryType = offers.primary?.type ?? ""
+  const ownerName = data.intake.business?.ownerName
 
   function choosePrimary(type: OfferType | "") {
     if (!type) { set({ primary: null }); return }
     if (type === primaryType) return
-    // A free measure as the headline offer and a paid measure cannot both be true.
-    set({ primary: blankOffer(type), ...(type === "free_measure" ? { measureIsFree: true, measureFee: "" } : {}) })
+    // An offer that promises a free visit and a paid measure cannot both be true.
+    set({ primary: blankOffer(type, ownerName), ...(offerEntry(type)?.promisesFreeMeasure ? { measureIsFree: true, measureFee: "" } : {}) })
+  }
+
+  const card = (o: OfferCatalogEntry) => {
+    const selected = primaryType === o.type
+    return (
+      <button key={o.type} type="button" role="radio" aria-checked={selected} onClick={() => choosePrimary(o.type)}
+        className={cn(
+          "rounded-xl border px-3.5 py-3 text-left outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50",
+          selected ? "border-[#1A1614] bg-white ring-1 ring-[#1A1614]" : "border-border bg-white hover:border-[#A8A29E]"
+        )}>
+        <span className="block text-sm font-semibold text-[#1A1614]">{o.label}</span>
+        <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">{o.description}</span>
+        <OfferExample text={o.example} />
+      </button>
+    )
   }
 
   return (
@@ -481,28 +539,25 @@ export function StepOffer({ data, setIntake }: StepProps) {
 
       <div className="space-y-5">
         <Section title="Main offer">
-          <div role="radiogroup" aria-label="Main offer" className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {OFFER_CATALOG.map((o) => {
-              const selected = primaryType === o.type
-              return (
-                <button key={o.type} type="button" role="radio" aria-checked={selected} onClick={() => choosePrimary(o.type)}
+          <div role="radiogroup" aria-label="Main offer" className="space-y-4">
+            <div>
+              <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">Offers flooring companies keep running for months</p>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">{OFFER_CATALOG.filter((o) => o.group === "proven").map(card)}</div>
+            </div>
+            <div>
+              <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">More offers</p>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {OFFER_CATALOG.filter((o) => o.group === "more").map(card)}
+                <button type="button" role="radio" aria-checked={!primaryType} onClick={() => choosePrimary("")}
                   className={cn(
                     "rounded-xl border px-3.5 py-3 text-left outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50",
-                    selected ? "border-[#1A1614] bg-white ring-1 ring-[#1A1614]" : "border-border bg-white hover:border-[#A8A29E]"
+                    !primaryType ? "border-[#1A1614] bg-white ring-1 ring-[#1A1614]" : "border-border bg-white hover:border-[#A8A29E]"
                   )}>
-                  <span className="block text-sm font-semibold text-[#1A1614]">{o.label}</span>
-                  <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">{o.description}</span>
+                  <span className="block text-sm font-semibold text-[#1A1614]">No special offer right now</span>
+                  <span className="mt-0.5 block text-xs text-muted-foreground">Your ads lead with the in-home measure and your work.</span>
                 </button>
-              )
-            })}
-            <button type="button" role="radio" aria-checked={!primaryType} onClick={() => choosePrimary("")}
-              className={cn(
-                "rounded-xl border px-3.5 py-3 text-left outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 sm:col-span-2",
-                !primaryType ? "border-[#1A1614] bg-white ring-1 ring-[#1A1614]" : "border-border bg-white hover:border-[#A8A29E]"
-              )}>
-              <span className="block text-sm font-semibold text-[#1A1614]">No special offer right now</span>
-              <span className="mt-0.5 block text-xs text-muted-foreground">Your ads lead with the in-home measure and your work.</span>
-            </button>
+              </div>
+            </div>
           </div>
           {offers.primary && (
             <div className="border-t border-border pt-4">
@@ -516,14 +571,14 @@ export function StepOffer({ data, setIntake }: StepProps) {
             <div key={i} className="rounded-xl border border-border bg-white p-3">
               <div className="mb-3 flex items-center gap-2">
                 <NativeSelect ariaLabel={`Extra offer ${i + 1} type`} value={o.type} className="flex-1"
-                  onChange={(v) => set({ secondary: offers.secondary.map((x, j) => (j === i ? blankOffer(v as OfferType) : x)) })}
+                  onChange={(v) => set({ secondary: offers.secondary.map((x, j) => (j === i ? blankOffer(v as OfferType, ownerName) : x)) })}
                   options={OFFER_CATALOG.map((c) => ({ value: c.type, label: c.label }))} />
                 <Button type="button" variant="ghost" size="icon" aria-label={`Remove extra offer ${i + 1}`}
                   onClick={() => set({ secondary: offers.secondary.filter((_, j) => j !== i) })}>
                   <Trash2 className="h-4 w-4 text-muted-foreground" />
                 </Button>
               </div>
-              <OfferEditor idPrefix={`secondary-${i}`} offer={o} onChange={(next) => set({ secondary: offers.secondary.map((x, j) => (j === i ? next : x)) })} />
+              <OfferEditor idPrefix={`secondary-${i}`} offer={o} explain onChange={(next) => set({ secondary: offers.secondary.map((x, j) => (j === i ? next : x)) })} />
             </div>
           ))}
           {offers.secondary.length < 3 && (
@@ -545,7 +600,7 @@ export function StepOffer({ data, setIntake }: StepProps) {
             <>
               <TextField id="measureFee" label="What does it cost?" value={offers.measureFee ?? ""} maxLength={200}
                 placeholder="$49, credited toward the job if you go ahead" onChange={(v) => set({ measureFee: v })} />
-              {primaryType === "free_measure" && <Notice tone="warn">Your main offer is a free in-home measure. Change one of the two so they agree.</Notice>}
+              {offerEntry(primaryType || null)?.promisesFreeMeasure && <Notice tone="warn">Your main offer promises a free in-home visit. Change one of the two so they agree.</Notice>}
             </>
           )}
         </Section>

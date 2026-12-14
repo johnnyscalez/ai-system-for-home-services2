@@ -45,3 +45,6 @@ _agents/
 tools/
 AGENTS.md
 .tmp-*
+
+# conversation simulator transcripts
+scripts/sim-out/

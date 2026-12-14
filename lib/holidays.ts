@@ -7,7 +7,14 @@
  *   Independence Day   July 4
  *   Labor Day          first Monday of September
  *   Thanksgiving       fourth Thursday of November
+ *   Day after Thanksgiving  the Friday after it
+ *   Christmas Eve      December 24
  *   Christmas Day      December 25
+ *   New Year's Eve     December 31
+ *
+ * The last three were added Dec 14, 2026: the self-booking calendar offered
+ * Christmas Eve, and a homeowner booked for a holiday eve is a no-show waiting
+ * to happen.
  *
  * Dates are local calendar dates ("YYYY-MM-DD"), compared against the date of
  * the visit in the customer's own time zone. Fixed-date holidays are closed on
@@ -33,6 +40,12 @@ function nthWeekday(year: number, month: number, weekday: number, n: number): st
   return iso(year, month, lastDate - ((lastDay - weekday + 7) % 7))
 }
 
+function dayAfter(date: string): string {
+  const d = new Date(`${date}T12:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + 1)
+  return d.toISOString().slice(0, 10)
+}
+
 const cache = new Map<number, Holiday[]>()
 
 export function usHolidays(year: number): Holiday[] {
@@ -44,7 +57,10 @@ export function usHolidays(year: number): Holiday[] {
     { date: iso(year, 7, 4), name: "Independence Day" },
     { date: nthWeekday(year, 9, 1, 1), name: "Labor Day" },
     { date: nthWeekday(year, 11, 4, 4), name: "Thanksgiving" },
+    { date: dayAfter(nthWeekday(year, 11, 4, 4)), name: "Day after Thanksgiving" },
+    { date: iso(year, 12, 24), name: "Christmas Eve" },
     { date: iso(year, 12, 25), name: "Christmas Day" },
+    { date: iso(year, 12, 31), name: "New Year's Eve" },
   ]
   cache.set(year, list)
   return list

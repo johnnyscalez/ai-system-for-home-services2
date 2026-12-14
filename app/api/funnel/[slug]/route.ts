@@ -40,8 +40,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
   const email = clean(body.email, 120)
   if (!firstName) return NextResponse.json({ error: "Please add your first name." }, { status: 400 })
   if (digits.length !== 10) return NextResponse.json({ error: "Please enter a 10-digit mobile number." }, { status: 400 })
+  if (!email && funnel.quiz.contact.emailRequired) {
+    return NextResponse.json({ error: "Please add your email for the booking confirmation." }, { status: 400 })
+  }
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    return NextResponse.json({ error: "That email doesn't look right. Leave it empty if you prefer." }, { status: 400 })
+    return NextResponse.json({
+      error: funnel.quiz.contact.emailRequired ? "That email doesn't look right. Please check it." : "That email doesn't look right. Leave it empty if you prefer.",
+    }, { status: 400 })
   }
   if (body.consent !== true) return NextResponse.json({ error: "Consent is required." }, { status: 400 })
 
@@ -52,7 +57,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
     source: "landing_page",
     form_id: funnel.quiz.formId,
   }
-  if (email) payload.email = email
+  if (email) payload.email = email.toLowerCase()
 
   const summary: string[] = []
   for (const step of funnel.quiz.steps) {

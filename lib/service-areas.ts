@@ -7,7 +7,7 @@
 // components import the state list from components/onboarding/constants.ts.
 
 import type { ServiceAreaPlace } from "@/lib/intake"
-import { zipsInBounds, zipsNearPoint, nearestZip } from "@/lib/routing"
+import { zipsInBounds, zipsNearPoint, nearestZip, zipToPoint } from "@/lib/routing"
 
 // ── Zip derivation ───────────────────────────────────────────────────────────
 
@@ -70,24 +70,58 @@ export function zipsForArea(area: ServiceAreaPlace): string[] {
 }
 
 /**
- * The company's zip list, or null when ANY area has no zips behind it (typed by
- * hand, or a place Google returned without coordinates).
+ * The company's zip list, or null when there is nothing to build one from.
  *
- * Null tells the slot engine not to gate by zip at all; the assistant then
- * judges the service area from the named areas in its knowledge. It has to be
- * all or nothing: a list built from only some of the areas would make the zip
- * gate turn away every lead in the areas that are missing from it (found in the
- * first simulation: Plano and Frisco picked from the dropdown, McKinney typed,
- * and a McKinney homeowner would have been told they are outside the area).
+ *  - Every area has a location: the union of their zips.
+ *  - A few areas have none (typed by hand and not found on the map): the located
+ *    areas' zips, plus every zip as close to the office as the farthest located
+ *    area. A list built only from the located areas would turn away every lead
+ *    in the missing ones (first simulation: McKinney typed beside Plano and
+ *    Frisco). Reaching out to the same distance covers a missing name that sits
+ *    among the others, and a lead well beyond everything the owner listed is
+ *    still caught. That lead is handed to a person, never refused outright.
+ *  - Most areas have no location: null. The slot engine then does not gate by
+ *    zip at all and the assistant judges the area from the names. This is the
+ *    weak case (a Dayton address was booked for a Cincinnati contractor), which
+ *    is why typed areas are now looked up when they are added (lib/area-lookup.ts).
  */
-export function deriveServiceAreaZips(areas: ServiceAreaPlace[] | null | undefined): string[] | null {
+export function deriveServiceAreaZips(
+  areas: ServiceAreaPlace[] | null | undefined,
+  office?: { lat: number; lng: number } | null
+): string[] | null {
   const out = new Set<string>()
+  let located = 0
+  let missing = 0
   for (const area of areas ?? []) {
     const zips = zipsForArea(area)
-    if (zips.length === 0) return null
+    if (zips.length === 0) { missing++; continue }
+    located++
     for (const z of zips) out.add(z)
   }
-  return out.size > 0 ? [...out].sort() : null
+  if (out.size === 0) return null
+  if (missing === 0) return [...out].sort()
+  if (missing > located) return null
+
+  const points = [...out].map((z) => zipToPoint(z)).filter((p): p is { lat: number; lng: number } => !!p)
+  if (points.length === 0) return null
+  const hub = office ?? {
+    lat: points.reduce((s, p) => s + p.lat, 0) / points.length,
+    lng: points.reduce((s, p) => s + p.lng, 0) / points.length,
+  }
+  const toRad = (d: number) => (d * Math.PI) / 180
+  const milesFromHub = (p: { lat: number; lng: number }) => {
+    const h = Math.sin(toRad(p.lat - hub.lat) / 2) ** 2 +
+      Math.cos(toRad(hub.lat)) * Math.cos(toRad(p.lat)) * Math.sin(toRad(p.lng - hub.lng) / 2) ** 2
+    return 3958.8 * 2 * Math.asin(Math.sqrt(h))
+  }
+  const reach = Math.max(...points.map(milesFromHub))
+  for (const z of zipsNearPoint(hub, reach)) out.add(z)
+  return [...out].sort()
+}
+
+/** Names of the areas that carry no location, for the owner's warning. */
+export function unlocatedAreas(areas: ServiceAreaPlace[] | null | undefined): string[] {
+  return (areas ?? []).filter((a) => zipsForArea(a).length === 0).map((a) => a.name)
 }
 
 /** "Plano, TX; Frisco, TX" for companies.service_area and the assistant's knowledge. */

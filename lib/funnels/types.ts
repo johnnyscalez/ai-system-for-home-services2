@@ -108,6 +108,10 @@ export type FunnelConfig = {
       consent: string
       /** Shows the offer on the answer summary when a qualifying answer was picked. */
       offerBadge: { field: string; values: string[]; text: string } | null
+      /** The email field must be filled (the booking confirmation and reminders go there). Default: optional. */
+      emailRequired?: boolean
+      /** Small line under the email label saying what it is for */
+      emailHint?: string
     }
     formId: string
   }

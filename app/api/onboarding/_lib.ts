@@ -7,6 +7,7 @@ import type {
   A2pBusiness, CompanyIntake, MeasureWindow, OfferConfig, OfferType,
   QualifyingQuestion, QualificationRules, ServiceAreaPlace,
 } from "@/lib/intake"
+import { OFFER_TYPES } from "@/lib/intake"
 import { a2pMissing } from "@/components/onboarding/logic"
 import { isUsState } from "@/lib/service-areas"
 
@@ -101,10 +102,6 @@ const obj = (v: unknown): Record<string, unknown> =>
   v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {}
 
 const WEEK = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
-const OFFER_TYPES: OfferType[] = [
-  "free_measure", "dollars_off", "percent_off", "free_installation", "free_upgrade",
-  "financing", "free_design", "free_removal", "price_match", "custom",
-]
 const AREA_KINDS = ["locality", "county", "postal_code", "neighborhood", "typed"]
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/
 
@@ -140,6 +137,7 @@ function cleanOffer(raw: unknown): OfferConfig | null {
     type,
     headline: s(o.headline, 200).trim(),
     amount: s(o.amount, 60).trim(),
+    detail: s(o.detail, 120).trim(),
     conditions: s(o.conditions, 400).trim(),
     expires: s(o.expires, 80).trim(),
   }

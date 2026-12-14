@@ -9,12 +9,12 @@
 // SERVER ONLY (zip dataset, service role, Claude).
 
 import { createServiceRoleClient } from "@/lib/supabase-server"
-import { loadIntake, runtimeQualifyingQuestions, offerHeadline, DEFAULT_MEASURE_WINDOWS } from "@/lib/intake"
+import { loadIntake, runtimeQualifyingQuestions, offerEntry, offerHeadline, DEFAULT_MEASURE_WINDOWS } from "@/lib/intake"
 import type { CompanyIntake, MeasureWindow, OfferConfig } from "@/lib/intake"
-import { deriveServiceAreaZips, serviceAreaText } from "@/lib/service-areas"
+import { deriveServiceAreaZips, serviceAreaText, unlocatedAreas } from "@/lib/service-areas"
 import { JOB_TYPE_LABELS, JOB_TYPES } from "@/lib/job-types"
 import type { JobType } from "@/lib/job-types"
-import { zipFromAddress } from "@/lib/routing"
+import { zipFromAddress, zipToPoint } from "@/lib/routing"
 import { zipToTimeZone } from "@/lib/timezones"
 import { parseLeadPhone } from "@/lib/twilio"
 import { generateSystemPrompt } from "@/lib/claude"
@@ -50,6 +50,8 @@ function offerLine(offer: OfferConfig): string {
   const parts = [sentence(headline)]
   if (offer.conditions?.trim()) parts.push(`Conditions: ${sentence(offer.conditions)}`)
   if (offer.expires?.trim()) parts.push(`Ends: ${sentence(offer.expires)}`)
+  const note = offer.note?.trim() || offerEntry(offer.type)?.assistantNote
+  if (note) parts.push(`How to talk about it: ${note}`)
   return parts.join(" ")
 }
 
@@ -283,12 +285,15 @@ export async function applyIntakeToRuntime(
 
   // 1. Company: where it works and who gets told about booked measures
   const areas = intake.serviceAreas ?? []
-  const zips = deriveServiceAreaZips(areas)
-  const areaText = serviceAreaText(areas)
-  if (areas.length > 0 && !zips) {
-    warnings.push("No service area carries a location, so leads are not checked by zip code. The assistant judges the area from the names.")
-  }
   const officeAddress = (company.office_address as string | null)?.trim() || null
+  const zips = deriveServiceAreaZips(areas, zipToPoint(zipFromAddress(officeAddress)))
+  const areaText = serviceAreaText(areas)
+  const unlocated = unlocatedAreas(areas)
+  if (areas.length > 0 && !zips) {
+    warnings.push("Most service areas could not be found on the map, so leads are not checked by zip code. The assistant judges the area from the names. Re-add the areas, checking the spelling.")
+  } else if (unlocated.length > 0) {
+    warnings.push(`These service areas could not be found on the map: ${unlocated.join("; ")}. Check the spelling. Leads there are still accepted when they are as close as your other areas.`)
+  }
   const rawNotify = (company.notification_phone as string | null)?.trim() || null
   const notifyPhone = rawNotify ? (parseLeadPhone(rawNotify) ?? rawNotify) : null
   if (rawNotify && !parseLeadPhone(rawNotify)) warnings.push("The mobile number for booked-measure texts does not look like a valid phone number.")

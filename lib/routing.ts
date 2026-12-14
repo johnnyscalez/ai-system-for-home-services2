@@ -60,6 +60,11 @@ function prefixCentroid(zip5: string): GeoPoint | null {
   return prefixCentroids[zip5.slice(0, 3)] ?? null
 }
 
+/** True only for a zip code that exists (zipToPoint also answers for a made-up zip, from its 3-digit prefix). */
+export function isKnownZip(zip: string | null | undefined): boolean {
+  return !!zip && !!ZIPS[zip.slice(0, 5)]
+}
+
 export function zipToPoint(zip: string | null | undefined): GeoPoint | null {
   if (!zip) return null
   const zip5 = zip.slice(0, 5)

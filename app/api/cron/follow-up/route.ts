@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { createServiceRoleClient } from "@/lib/supabase-server"
 import { processAndSave } from "@/lib/ai-engine"
 import { sendSMS, sendToLead, getTwilioClient } from "@/lib/twilio"
-import { isVoiceStep, voiceStepWithoutVoice, LAST_STEP, FOLLOW_UP_ANGLE, isTerminalLeadStatus } from "@/lib/sequences"
+import { isVoiceStep, voiceStepWithoutVoice, LAST_STEP, FOLLOW_UP_ANGLE, isTerminalLeadStatus, followUpEndHour } from "@/lib/sequences"
 import { voiceEnabled } from "@/lib/voice-enabled"
 import { sweepAttention } from "@/lib/attention"
 
@@ -125,6 +125,7 @@ export async function GET(req: NextRequest) {
 
   const officeCoverCache = new Map<string, boolean>()
   const voiceOnCache = new Map<string, boolean>()
+  const serviceTypeCache = new Map<string, string | null>()
   for (const step of dueSteps ?? []) {
     const lead = step.leads as {
       id: string; phone: string; status: string; ai_paused: boolean; ai_voice_paused: boolean;
@@ -257,8 +258,13 @@ export async function GET(req: NextRequest) {
         new Date().toLocaleString("en-US", { timeZone: tz, hour: "numeric", hour12: false }),
         10
       ) % 24
+      if (!serviceTypeCache.has(step.company_id)) {
+        const { data: co } = await supabase.from("companies").select("service_type").eq("id", step.company_id).maybeSingle()
+        serviceTypeCache.set(step.company_id, (co?.service_type as string | null) ?? null)
+      }
       const start = useVoice ? (agentCfg?.working_hours_start ?? 8) : 8
-      const end   = useVoice ? (agentCfg?.working_hours_end   ?? 20) : 21
+      // Contractors: no follow-up at or after 6 PM local, whatever the account's hours say.
+      const end   = followUpEndHour(useVoice ? (agentCfg?.working_hours_end ?? 20) : 21, serviceTypeCache.get(step.company_id))
 
       if (hourNow < start || hourNow >= end) {
         // Outside allowed hours — leave the step pending, cron will retry

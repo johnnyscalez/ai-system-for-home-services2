@@ -115,6 +115,9 @@ export function EstimatorQuiz({ funnel, serviceZips }: { funnel: FunnelConfig; s
     setError("")
     if (!firstName.trim()) return setError("Please add your first name.")
     if (phone.replace(/\D/g, "").length !== 10) return setError("Please enter a 10-digit mobile number.")
+    const mail = email.trim()
+    if (funnel.quiz.contact.emailRequired && !mail) return setError("Please add your email for the booking confirmation.")
+    if (mail && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(mail)) return setError("That email doesn't look right. Please check it.")
     setSending(true)
     const utm: Record<string, string> = {}
     const qs = new URLSearchParams(window.location.search)
@@ -350,13 +353,19 @@ export function EstimatorQuiz({ funnel, serviceZips }: { funnel: FunnelConfig; s
                   className="h-[52px] w-full rounded-[6px] border border-[rgba(36,24,17,0.25)] px-4 text-[17px] placeholder:text-[rgba(36,24,17,0.3)]"
                 />
               </Field>
-              <Field id="funnel-email" label="Email" optional>
+              <Field id="funnel-email" label="Email" optional={!funnel.quiz.contact.emailRequired} hint={funnel.quiz.contact.emailHint}>
                 <input
                   id="funnel-email"
                   type="email"
+                  inputMode="email"
                   autoComplete="email"
+                  autoCapitalize="off"
+                  spellCheck={false}
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(e) => {
+                    setEmail(e.target.value)
+                    setError("")
+                  }}
                   className="h-[52px] w-full rounded-[6px] border border-[rgba(36,24,17,0.25)] px-4 text-[17px]"
                 />
               </Field>
@@ -424,12 +433,13 @@ function Summary({ funnel, answers }: { funnel: FunnelConfig; answers: Answers }
   )
 }
 
-function Field({ id, label, optional, children }: { id: string; label: string; optional?: boolean; children: React.ReactNode }) {
+function Field({ id, label, optional, hint, children }: { id: string; label: string; optional?: boolean; hint?: string; children: React.ReactNode }) {
   return (
     <div>
       <label htmlFor={id} className="mb-1 block text-[14px] font-semibold">
         {label} {optional ? <span className="font-normal text-[var(--ink-2)]">(optional)</span> : null}
       </label>
+      {hint ? <p className="-mt-0.5 mb-1.5 text-[13px] text-[var(--ink-2)]">{hint}</p> : null}
       {children}
     </div>
   )

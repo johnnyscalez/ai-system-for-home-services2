@@ -19,6 +19,11 @@ import { logUsage } from "@/lib/usage-log"
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- accepts any Supabase client flavour
 type Db = { from: (table: string) => any }
 
+// The verdict can refuse a booking, so it runs on the conversation model. The
+// cheap model misread a repair exemption and treated an offer condition as a
+// rule (simulation, 2026-12-01).
+const VERDICT_MODEL = "claude-sonnet-4-6"
+
 export type RuntimeQuestion = { key: string; question: string; required: boolean }
 
 const slug = (s: string) =>
@@ -218,14 +223,14 @@ export async function qualificationVerdict(opts: {
   if (!rules) return { verdict: "qualified", reason: "no disqualifiers configured" }
   try {
     const res = await anthropic.messages.create({
-      model: "claude-haiku-4-5-20251001",
-      max_tokens: 120,
+      model: VERDICT_MODEL,
+      max_tokens: 200,
       messages: [{
         role: "user",
         content:
 `A ${opts.trade} company only books in-home visits for leads who fit. Decide whether this homeowner clearly matches something the company does NOT book.
 
-What the company does not book:
+WHAT THE COMPANY DOES NOT BOOK:
 ${rules}
 
 What the homeowner told us:
@@ -234,17 +239,29 @@ ${Object.entries(opts.answers).map(([k, v]) => `${k}: ${v}`).join("\n") || "(no 
 Conversation:
 ${opts.transcript || "(none)"}
 
-Answer UNQUALIFIED only when the homeowner plainly stated a fact that matches a rule above (for example "I rent" when renters are excluded). If it is unclear, missing, or merely possible, answer UNKNOWN. If they clearly fit, answer QUALIFIED.
+Judge ONLY against the sentences under WHAT THE COMPANY DOES NOT BOOK. Answer UNQUALIFIED only when the homeowner plainly stated a fact that matches one of those sentences, read together with every exception written there (a minimum that is "only for installs, not for a repair" does not apply to someone who wants a repair).
+These are NOT rules and never make a lead unqualified: the condition on an offer or discount (an offer "for projects over 500 sq ft" says who gets the offer, not who gets booked), the size of the project when no rule mentions size, anything the assistant said, and anything unclear, missing or merely possible. In those cases answer UNKNOWN, or QUALIFIED when they clearly fit.
 
-Reply as: VERDICT | one short reason`,
+Reply as: VERDICT | the exact rule sentence copied word for word (empty unless UNQUALIFIED) | one short reason`,
       }],
     })
-    logUsage({ site: "qualification-verdict", companyId: opts.companyId, leadId: opts.leadId, model: "claude-haiku-4-5-20251001", usage: res.usage })
+    logUsage({ site: "qualification-verdict", companyId: opts.companyId, leadId: opts.leadId, model: VERDICT_MODEL, usage: res.usage })
     const text = res.content.filter((b) => b.type === "text").map((b) => (b as { text: string }).text).join("").trim()
-    const [head, ...rest] = text.split("|")
+    const [head, quotedRule = "", ...rest] = text.split("|")
     const v = head.trim().toUpperCase()
     const reason = rest.join("|").trim().slice(0, 200)
-    if (v.startsWith("UNQUALIFIED")) return { verdict: "unqualified", reason }
+    if (v.startsWith("UNQUALIFIED")) {
+      // Refusing a booking needs a rule the company actually wrote. A verdict
+      // that cannot quote one (it once refused a 150 sq ft bedroom, citing an
+      // offer's "over 500 sq ft" condition) is "unknown", which never blocks.
+      const norm = (t: string) => t.toLowerCase().replace(/[^a-z0-9$]+/g, " ").trim()
+      const quoted = norm(quotedRule)
+      if (quoted.length < 12 || !norm(rules).includes(quoted)) {
+        console.warn(`[qualification] "unqualified" verdict dropped: it does not quote a rule the company wrote (${quotedRule.trim().slice(0, 120)})`)
+        return { verdict: "unknown", reason }
+      }
+      return { verdict: "unqualified", reason }
+    }
     if (v.startsWith("QUALIFIED")) return { verdict: "qualified", reason }
     return { verdict: "unknown", reason }
   } catch (err) {

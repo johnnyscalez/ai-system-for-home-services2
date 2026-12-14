@@ -42,6 +42,21 @@ export const TERMINAL_LEAD_STATUSES = [
   "unqualified",
 ] as const
 
+/**
+ * No follow-up reaches a lead at or after this hour, in the company's timezone
+ * (Jonathan, 2026-12-01). Applies to every contractor account, now and future:
+ * texts, calls and the quote chase. A step that comes due later waits for the
+ * next morning. Replies to the lead, the opener right after opt-in, booking
+ * confirmations and reminders are not follow-ups and are not held back.
+ * FieldBuilt's own sales tenant keeps its own hours.
+ */
+export const FOLLOW_UP_LAST_HOUR = 18
+
+/** The hour follow-ups stop: the account's own end, never later than 6 PM for contractors. */
+export function followUpEndHour(configuredEnd: number, serviceType: string | null | undefined): number {
+  return serviceType === "fieldbuilt_sales" ? configuredEnd : Math.min(configuredEnd, FOLLOW_UP_LAST_HOUR)
+}
+
 export function isTerminalLeadStatus(status: string | null | undefined): boolean {
   return !!status && (TERMINAL_LEAD_STATUSES as readonly string[]).includes(status)
 }

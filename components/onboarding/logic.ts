@@ -6,6 +6,7 @@ import {
   DEFAULT_QUALIFYING_QUESTIONS,
   DEFAULT_QUALIFICATION_RULES,
   DEFAULT_MEASURE_WINDOWS,
+  offerEntry,
   offerHeadline,
 } from "@/lib/intake"
 import type { A2pBusiness, CompanyIntake, OfferConfig } from "@/lib/intake"
@@ -217,14 +218,25 @@ export function withA2pDefaults(business: Partial<A2pBusiness> | undefined, defa
   return out
 }
 
-function offerProblems(offer: OfferConfig | null | undefined, which: string): string[] {
+function offerProblems(offer: OfferConfig | null | undefined, which: string, intake: CompanyIntake): string[] {
   if (!offer) return []
+  const entry = offerEntry(offer.type)
   const out: string[] = []
-  const needsAmount = ["dollars_off", "percent_off", "free_upgrade", "financing"].includes(offer.type)
-  if (needsAmount && !offer.amount?.trim() && !offer.headline?.trim()) {
-    out.push(`${which}: fill in the amount so the ad line reads correctly.`)
+  if (!offerHeadline(offer)) {
+    // Name the empty field when there is one; otherwise the owner has to write the line.
+    const missing = [
+      entry?.headlineTemplate.includes("{amount}") && !offer.amount?.trim() ? entry.amountLabel : null,
+      entry?.headlineTemplate.includes("{detail}") && !offer.detail?.trim() ? entry.detailLabel : null,
+    ].filter(Boolean)
+    out.push(missing.length > 0
+      ? `${which}: fill in ${missing.map((m) => `"${m}"`).join(" and ")} so the ad line reads correctly.`
+      : `${which}: write the offer in your own words.`)
   }
-  if (!offerHeadline(offer)) out.push(`${which}: write the offer in your own words.`)
+  // Refinishing leads would be turned away if the owner has not said they take refinishing jobs.
+  const types = intake.services?.flooringTypes ?? []
+  if (offer.type === "refinish" && types.length > 0 && !types.includes("refinishing")) {
+    out.push(`${which}: add Hardwood Refinishing to the floors you install (step 4), or your assistant will turn these homeowners away.`)
+  }
   return out
 }
 
@@ -281,10 +293,10 @@ export function validateStep(step: StepId, data: WizardData): string[] {
 
   if (step === "offer") {
     const offers = offersOf(intake)
-    out.push(...offerProblems(offers.primary, "Main offer"))
-    offers.secondary.forEach((o, i) => out.push(...offerProblems(o, `Extra offer ${i + 1}`)))
-    if (!offers.measureIsFree && offers.primary?.type === "free_measure") {
-      out.push("Your main offer is a free in-home measure, but the measure is marked as having a fee. Change one so they agree.")
+    out.push(...offerProblems(offers.primary, "Main offer", intake))
+    offers.secondary.forEach((o, i) => out.push(...offerProblems(o, `Extra offer ${i + 1}`, intake)))
+    if (!offers.measureIsFree && offerEntry(offers.primary?.type)?.promisesFreeMeasure) {
+      out.push("Your main offer promises a free in-home visit, but the measure is marked as having a fee. Change one so they agree.")
     } else if (!offers.measureIsFree && !offers.measureFee?.trim()) {
       out.push("Say what the in-home measure costs, or mark it as free.")
     }

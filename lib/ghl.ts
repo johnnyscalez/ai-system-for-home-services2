@@ -42,6 +42,11 @@ export function clientContactTag(companyName: string): string {
 }
 
 export async function getGhlConnection(companyId: string): Promise<GhlConnection | null> {
+  // Local simulation (same switch as lib/twilio.ts): a company on GoHighLevel
+  // sends through GHL BEFORE the Twilio dry run is ever reached, so a simulated
+  // conversation texted from the client's real number. With the switch on there
+  // is no GHL connection; every send falls to the Twilio path, which only logs.
+  if (process.env.SMS_DRY_RUN === "true") return null
   const db = createServiceRoleClient()
   const { data } = await db
     .from("ghl_connections")

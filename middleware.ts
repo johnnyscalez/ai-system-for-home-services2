@@ -103,6 +103,9 @@ export async function middleware(request: NextRequest) {
   const isTech = user?.app_metadata?.role === "technician"
 
   const isAuthRoute   = path === "/login" || path === "/signup"
+  // Reachable signed in or not: a forgotten password means no session, and the
+  // reset link signs the user in before they pick the new password.
+  const isPasswordRoute = path === "/forgot-password" || path === "/reset-password"
   const isTechLogin   = path === "/tech/login"
   const isTechRoute   = (path === "/tech" || path.startsWith("/tech/")) && !isTechLogin
   const isPublicRoute =
@@ -137,7 +140,7 @@ export async function middleware(request: NextRequest) {
     // they get redirected to /login and render as broken images on the
     // public marketing pages.
     /\.(png|jpe?g|svg|gif|webp|avif|ico|mp4|webm|woff2?|ttf|txt|xml|pdf)$/i.test(path)
-  const isProtected = !isAuthRoute && !isTechLogin && !isPublicRoute
+  const isProtected = !isAuthRoute && !isPasswordRoute && !isTechLogin && !isPublicRoute
 
   // Test endpoints run real AI conversations against real companies. All of them
   // except /api/test/lead (which checks the signed-in session itself) were open

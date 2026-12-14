@@ -85,6 +85,12 @@ export const DEFAULT_QUALIFICATION_RULES: QualificationRules = {
 // ── Offers ───────────────────────────────────────────────────────────────────
 
 export type OfferType =
+  | "install_percent_off"
+  | "replacement_program"
+  | "first_time_discount"
+  | "price_per_sqft"
+  | "package_price"
+  | "refinish"
   | "free_measure"
   | "dollars_off"
   | "percent_off"
@@ -102,31 +108,122 @@ export type OfferConfig = {
   headline: string
   /** Number or short value the offer turns on: "500", "10", "12 months" */
   amount?: string
+  /** Second value some offers need: how many homeowners, what a package covers, the owner's name */
+  detail?: string
   /** Fine print the AI must respect: minimums, exclusions */
   conditions?: string
   /** Free text or a date; empty = no end date */
   expires?: string
+  /** How the assistant talks about THIS company's offer (the owner's own words).
+   *  Wins over the catalog's generic note and over the default offer rules. */
+  note?: string
 }
 
-export const OFFER_CATALOG: Array<{
+export type OfferCatalogEntry = {
   type: OfferType
   label: string
   description: string
+  /** One short line showing the offer in use, so the owner sees what it is */
+  example: string
+  /** "proven": offers flooring companies have kept running in their ads for months */
+  group: "proven" | "more"
   amountLabel?: string
   amountPlaceholder?: string
+  detailLabel?: string
+  detailPlaceholder?: string
+  /** {amount} and {detail} are filled from the owner's entries */
   headlineTemplate: string
-}> = [
-  { type: "free_measure",      label: "Free in-home measure and quote", description: "We come out, measure every room and leave an exact quote. No charge.", headlineTemplate: "Free in-home measure and quote" },
-  { type: "dollars_off",       label: "Dollars off",                    description: "A fixed amount off the project.", amountLabel: "Amount off ($)", amountPlaceholder: "500", headlineTemplate: "${amount} off your new floors" },
-  { type: "percent_off",       label: "Percent off",                    description: "A percentage off materials, labor or the whole job.", amountLabel: "Percent off (%)", amountPlaceholder: "10", headlineTemplate: "{amount}% off your new floors" },
-  { type: "free_installation", label: "Free installation",              description: "Installation included when they buy the flooring from you.", headlineTemplate: "Free installation on select floors" },
-  { type: "free_upgrade",      label: "Free upgrade",                   description: "Upgraded pad, underlayment or a better product line at no extra cost.", amountLabel: "What is upgraded", amountPlaceholder: "Premium pad", headlineTemplate: "Free {amount} upgrade" },
-  { type: "financing",         label: "Special financing",              description: "0% or low monthly payments on approved credit.", amountLabel: "Terms", amountPlaceholder: "0% for 12 months", headlineTemplate: "{amount} financing on approved credit" },
-  { type: "free_design",       label: "Free design consultation",       description: "Samples brought to the home and help choosing the right floor.", headlineTemplate: "Free in-home design consultation with samples" },
-  { type: "free_removal",      label: "Free removal and haul away",     description: "Old flooring torn out and hauled off, or furniture moved, at no charge.", headlineTemplate: "Free removal and haul away of your old floors" },
-  { type: "price_match",       label: "Price match",                    description: "You match any written quote for the same product and scope.", headlineTemplate: "We match any written quote" },
-  { type: "custom",            label: "Something else",                 description: "Write your own offer.", headlineTemplate: "" },
+  /** How the assistant talks about this offer. Goes into its notes beside the offer line. */
+  assistantNote?: string
+  /** The offer promises a free visit, so the measure cannot be marked as paid */
+  promisesFreeMeasure?: boolean
+}
+
+export const OFFER_CATALOG: OfferCatalogEntry[] = [
+  // Offers flooring companies have kept running for months (research, 2026-11).
+  {
+    type: "install_percent_off", group: "proven",
+    label: "% off installation, limited spots",
+    description: "A big discount on labor for the first group of homeowners. The flooring itself stays full price.",
+    example: "60% off installation for the first 50 homeowners in Frisco.",
+    amountLabel: "Percent off installation (%)", amountPlaceholder: "50",
+    detailLabel: "How many homeowners get it", detailPlaceholder: "50",
+    headlineTemplate: "{amount}% off installation for the first {detail} homeowners",
+    assistantNote: "The discount is on installation labor only. The flooring itself is regular price.",
+  },
+  {
+    type: "replacement_program", group: "proven",
+    label: "Replacement program, ZIP check",
+    description: "Your sale run as a local program. Homeowners check if their ZIP code qualifies, and every ZIP in your service area does.",
+    example: "Our Flooring Replacement Program is open in select Plano ZIP codes. See if your home qualifies for up to 50% off installation.",
+    amountLabel: "What qualifying homes get", amountPlaceholder: "up to 50% off installation",
+    headlineTemplate: "Flooring Replacement Program now open in select ZIP codes. See if your home qualifies for {amount}",
+    assistantNote: "A home qualifies when its address is inside the service area. Never say it qualifies before the address checks out.",
+  },
+  {
+    type: "first_time_discount", group: "proven",
+    label: "First-time customer discount from the owner",
+    description: "You, by name, give a discount to people who have never bought from you. Feels personal, not like a store sale.",
+    example: "Mike, the owner of Summit Floors, is giving first-time customers 40% off their new floors.",
+    amountLabel: "Discount", amountPlaceholder: "40% off",
+    detailLabel: "Owner's first name", detailPlaceholder: "Mike",
+    headlineTemplate: "{detail}, the owner, is giving first-time customers {amount} their new floors",
+    assistantNote: "Only for people who have never bought from the company. Talk about the owner by name; you are not the owner, so never speak as them.",
+  },
+  {
+    type: "price_per_sqft", group: "proven",
+    label: "All-in price per sq ft",
+    description: "One price per square foot that covers the floor, installation, removal, furniture moving and haul-away.",
+    example: "$6.50 per sq ft for luxury vinyl: material, installation, removal, furniture moving and haul-away.",
+    amountLabel: "Price per sq ft ($)", amountPlaceholder: "6.50",
+    detailLabel: "Which floor, and what is included", detailPlaceholder: "luxury vinyl, with installation, removal and haul-away",
+    headlineTemplate: "${amount} per sq ft all in: {detail}",
+    assistantNote: "Say the rate exactly as written. Never multiply it into a total for their home: the exact quote comes after the measure.",
+  },
+  {
+    type: "package_price", group: "proven",
+    label: "Fixed package price",
+    description: "One set price for a clearly defined job, like a staircase or one room.",
+    example: "Old carpet stairs to brand new hardwood stairs for $1,850, up to 17 steps.",
+    amountLabel: "Price ($)", amountPlaceholder: "1,850",
+    detailLabel: "What the price covers", detailPlaceholder: "Brand new stairs, up to 17 steps",
+    headlineTemplate: "{detail} for ${amount}",
+    assistantNote: "The price covers only what the line says. Anything beyond it is quoted at the measure.",
+  },
+  {
+    type: "free_design", group: "proven",
+    label: "Free estimate, showroom comes to you",
+    description: "Samples brought to the house, every room measured and a written quote, all free. The usual pick for higher-end shops that don't discount.",
+    example: "We bring the showroom to you: samples at your kitchen table, a free measure and a written quote.",
+    headlineTemplate: "Free in-home estimate. We bring the showroom to you",
+    promisesFreeMeasure: true,
+  },
+  {
+    type: "refinish", group: "proven",
+    label: "Refinish instead of replace",
+    description: "Sand and refinish the hardwood they already have, for far less than new floors. Hardwood shops only.",
+    example: "Don't replace your hardwood. We refinish it in one day for a fraction of the cost of new floors.",
+    headlineTemplate: "Refinish your hardwood floors instead of replacing them",
+    assistantNote: "Only for existing hardwood floors. Whether a floor can be refinished is decided at the visit.",
+  },
+
+  // The classic offers.
+  { type: "free_measure",      group: "more", label: "Free in-home measure and quote", description: "We come out, measure every room and leave an exact quote. No charge.", example: "Free in-home measure and a written quote. No obligation.", headlineTemplate: "Free in-home measure and quote", promisesFreeMeasure: true },
+  { type: "dollars_off",       group: "more", label: "Dollars off",                    description: "A fixed amount off the project.", example: "$500 off any project over 500 sq ft.", amountLabel: "Amount off ($)", amountPlaceholder: "500", headlineTemplate: "${amount} off your new floors" },
+  { type: "percent_off",       group: "more", label: "Percent off",                    description: "A percentage off the whole job or one product line. For labor only, pick % off installation.", example: "15% off all luxury vinyl plank through December 31.", amountLabel: "Percent off (%)", amountPlaceholder: "10", headlineTemplate: "{amount}% off your new floors" },
+  { type: "free_installation", group: "more", label: "Free installation",              description: "Installation included when they buy the flooring from you.", example: "Free installation on any carpet over 400 sq ft.", headlineTemplate: "Free installation on select floors" },
+  { type: "free_upgrade",      group: "more", label: "Free upgrade",                   description: "Upgraded pad, underlayment or a better product line at no extra cost.", example: "Free premium pad upgrade with every carpet job.", amountLabel: "What is upgraded", amountPlaceholder: "premium pad", headlineTemplate: "Free {amount} upgrade" },
+  { type: "financing",         group: "more", label: "Special financing",              description: "0% or low monthly payments on approved credit.", example: "0% for 60 months on approved credit.", amountLabel: "Terms", amountPlaceholder: "0% for 12 months", headlineTemplate: "{amount} financing on approved credit" },
+  { type: "free_removal",      group: "more", label: "Free removal and haul away",     description: "Old flooring torn out and hauled off, or furniture moved, at no charge.", example: "We tear out and haul away your old floors for free.", headlineTemplate: "Free removal and haul away of your old floors" },
+  { type: "price_match",       group: "more", label: "Price match",                    description: "You match any written quote for the same product and scope.", example: "Bring us any written quote. We'll match it.", headlineTemplate: "We match any written quote" },
+  { type: "custom",            group: "more", label: "Something else",                 description: "Write your own offer.", example: "Free stair treads with any whole-home install.", headlineTemplate: "" },
 ]
+
+export const OFFER_TYPES: OfferType[] = OFFER_CATALOG.map((o) => o.type)
+
+export function offerEntry(type: OfferType | null | undefined): OfferCatalogEntry | undefined {
+  return OFFER_CATALOG.find((o) => o.type === type)
+}
 
 // ── A2P 10DLC ────────────────────────────────────────────────────────────────
 
@@ -198,6 +295,8 @@ export type CompanyIntake = {
   progress?: { step: number; completedSteps: number[]; finishedAt?: string | null }
   business?: {
     ownerName?: string
+    /** How the assistant names the owner in a hand-off: "Brian, our CEO, will call you". Default "owner". */
+    ownerTitle?: string
     ownerEmail?: string
     businessPhone?: string
     state?: string
@@ -352,9 +451,20 @@ export function runtimeQualifyingQuestions(intake: CompanyIntake): Array<{ id: s
     .map((q) => ({ id: q.key, key: q.key, question: q.question.trim(), required: !!q.required }))
 }
 
+/**
+ * The ad line: the owner's own wording, or the template filled from their
+ * entries. Empty while a value the template needs is missing, so a half-filled
+ * offer never reaches an ad or the assistant.
+ */
 export function offerHeadline(offer: OfferConfig | null | undefined): string {
   if (!offer) return ""
   if (offer.headline?.trim()) return offer.headline.trim()
-  const entry = OFFER_CATALOG.find((o) => o.type === offer.type)
-  return (entry?.headlineTemplate ?? "").replace("{amount}", offer.amount?.trim() ?? "").trim()
+  const template = offerEntry(offer.type)?.headlineTemplate ?? ""
+  // "$500" typed into a "${amount}" slot, or "50%" into "{amount}%", must not double the sign.
+  let amount = (offer.amount ?? "").trim()
+  if (template.includes("${amount}")) amount = amount.replace(/^\$\s*/, "")
+  if (template.includes("{amount}%")) amount = amount.replace(/\s*%$/, "")
+  const detail = (offer.detail ?? "").trim()
+  if ((template.includes("{amount}") && !amount) || (template.includes("{detail}") && !detail)) return ""
+  return template.replace("{amount}", amount).replace("{detail}", detail).trim()
 }

@@ -378,7 +378,7 @@ export async function generateSystemPrompt(
   }
 
   const serviceIntelligence: Record<string, string> = {
-    flooring: "The goal is an in-home measure. Qualify one question at a time using the company's own qualifying questions (listed below when the owner chose them; the live list is also injected into every conversation, so do not hardcode a different one). Never quote a flooring price, a price per square foot or a range: the quote comes after the measure. Never recommend a specific brand, product or install method. Must get the zip code, then the full street address, before booking.",
+    flooring: "The goal is an in-home measure. Qualify one question at a time using the company's own qualifying questions (listed below when the owner chose them; the live list is also injected into every conversation, so do not hardcode a different one). Never quote a flooring price, a price per square foot or a range: the quote comes after the measure. The one exception is a price written in the company's advertised offer, said exactly as written and never worked out into a total. Never recommend a specific brand, product or install method. Must get the zip code, then the full street address, before booking.",
     roofing: "Understand storm damage vs normal wear, insurance vs cash pay, active leaks (urgent), single/multi-story, flat vs pitched. Must get address before booking. Verify homeownership.",
     solar: "Homeownership is mandatory. Understand current electric bill, roof age, shading issues, HOA restrictions, rented vs owned panels. Must get address for satellite assessment.",
     hvac: `Collect information — do NOT diagnose. The agent's role is information collector, not technical advisor.

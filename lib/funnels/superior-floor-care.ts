@@ -123,6 +123,10 @@ export const superiorFloorCare: FunnelConfig = {
       // The size question was removed (Dec 14, 2026), so no badge can match.
       offerBadge: null,
       submitLabel: "Text me my measure times",
+      // Asked for, not optional (Jonathan, Dec 14, 2026): the booking
+      // confirmation and the reminders before the measure go by email too.
+      emailRequired: true,
+      emailHint: "For your booking confirmation and reminders.",
       consent:
         "By tapping the button, you agree that Superior Floor Care may call and text you at this number about your flooring project, including automated texts from its AI assistant. Consent isn't a condition of purchase. Message frequency varies. Msg and data rates may apply. Reply STOP to opt out, HELP for help.",
     },

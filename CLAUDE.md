@@ -21,6 +21,8 @@ Flooring contractors in the USA with their own installation crews (shop-at-home,
 
 Previous ICP (HVAC owners, 4+ techs, $1M+) is retired for marketing.
 
+**Target ICP guide (Jonathan, 2026-12-04):** `docs/research/2026-12-03-flooring-icp-deep-dive.md` (+ the original PDF beside it). We sell to owners of established flooring companies that sell directly to homeowners, with real job volume, install crews and people (Tier A: ~$1M-$5M, showroom or mobile showroom, 2-6 crews, sales help, already paying for marketing). Not solo operators, freelancers or labor-only installers who sub for stores, builders or GCs. Read it for any targeting, ad, form, /book or qualification work. Its revenue floor ($1M auto-book, $500K-$1M by hand) is not yet decided or live anywhere; confirm with Jonathan before changing /book.
+
 ## Pricing (confirmed by Jonathan 2026-09-06)
 
 - $5,997 install + $799/month retainer (HVAC-era figure; not confirmed for the flooring offer, never shown on public pages).
@@ -40,6 +42,7 @@ Next.js 16 App Router, TypeScript strict, Tailwind v4 + shadcn/ui, Framer Motion
 
 ## Key modules
 
+- `lib/turn-director.ts` — for flooring leads, decides each turn's step IN CODE before the model writes: reads the newest message (answers, intent, fit against the company's own rules), picks the step (next must-have question, screening question, zip, offer times, decline, hand-off), and `finishTurn` in the engine checks the written message did it. `lib/agent-prompt.ts` builds the identity-and-facts prompt from a fixed template (the model-written `generated_system_prompt` is no longer read for flooring). The director also knows the lead's pipeline stage (booked, cancelled, measure done, handed to the owner): a booked lead is never offered times unless they ask to move or cancel. `lib/owner-call.ts` builds every hand-off sentence ("Brian, our CEO, will call you today") from the account's owner name and title, and the owner gets a text and an email (`lib/notifications.ts`). Regression suite: `scripts/sim-flooring.ts` (56 persona conversations; it clones the account into throwaway companies and never touches the live one. Never create test leads in a client's real company: production crons text the real owner).
 - `lib/ai-engine.ts` — text agent (`runConversation`, `processAndSave`), prompt assembly, tools, and the deterministic guard layer (agreed-time contract via `resolveAgreedSlot`, phantom-booking guard, reasoning-leak block, `sanitizeAgentText`).
 - `lib/voice-engine.ts`, `lib/voice-agents.ts`, `lib/voice-session.ts`, `lib/tts.ts`, `lib/call-notes.ts` — voice agent.
 - `lib/technician-booking.ts`, `lib/routing.ts`, `lib/availability.ts`, `lib/timezones.ts`, `lib/job-types.ts` — slot finding, smart dispatch, anchor-day policy.

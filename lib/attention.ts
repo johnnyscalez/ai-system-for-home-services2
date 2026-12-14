@@ -45,6 +45,8 @@ export type Attention = {
   since?: string
   alerted_at?: string
   reason?: string
+  /** When the lead was told the owner would call: "today", "tomorrow", "on Monday" */
+  promised?: string
   backfilled?: boolean
 }
 
@@ -77,6 +79,7 @@ export async function markAttention(db: Db, leadId: string, patch: Attention): P
 /** Coded hand-off reasons, as the owner reads them. Anything else is already plain words. */
 export const REASON_TEXT: Record<string, string> = {
   out_of_area: "The home is outside your service area",
+  calendar_full: "No open time on the calendar for them",
 }
 
 function leadName(l: Pick<LeadRow, "first_name" | "last_name" | "phone">): string {

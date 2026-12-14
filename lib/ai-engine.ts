@@ -14,6 +14,8 @@ import {
   buildQualificationBlock, parseRuntimeQuestions, leadAnswers, ensureRequiredAnswers,
   qualificationVerdict, missingRequired,
 } from "@/lib/qualification"
+import { composeFlooringBasePrompt } from "@/lib/agent-prompt"
+import { planTurn, recordAsk, unapprovedPrices, asksSomething, PRICE_FALLBACK, type TurnPlan } from "@/lib/turn-director"
 
 // The voice engine builds its prompt from the same block.
 export { buildQualificationBlock }
@@ -47,7 +49,7 @@ const TOOLS: Parameters<typeof anthropic.messages.create>[0]["tools"] = [
       properties: {
         job_type: {
           type: "string",
-          description: "The specific job type. One of: lvp, laminate, hardwood, engineered_hardwood, carpet, tile, refinishing, stairs, whole_home, commercial_flooring, other",
+          description: "The specific job type. One of: lvp, laminate, hardwood, engineered_hardwood, carpet, tile, refinishing, repair, stairs, whole_home, commercial_flooring, other",
         },
         zip_code: {
           type: "string",
@@ -86,7 +88,7 @@ const TOOLS: Parameters<typeof anthropic.messages.create>[0]["tools"] = [
   {
     name: "cancel_appointment",
     description:
-      "Cancel the lead's scheduled appointment. Use ONLY when the lead explicitly and clearly says they want to cancel and will NOT be rescheduling. Always confirm first: 'Just to confirm — you'd like to cancel your appointment?' then call this tool on confirmation. Never use this if they might want to reschedule.",
+      "Cancel the lead's scheduled appointment. Use ONLY when the lead explicitly and clearly says they want to cancel and will NOT be rescheduling. When THIS TURN tells you they want to cancel, call it right away. Otherwise confirm first: 'Just to confirm, you'd like to cancel your appointment?' then call this tool on confirmation. Never use this if they might want to reschedule.",
     input_schema: {
       type: "object" as const,
       properties: {
@@ -145,7 +147,7 @@ const TOOLS: Parameters<typeof anthropic.messages.create>[0]["tools"] = [
         timezone: { type: "string", description: "The lead's IANA timezone, the moment you learn where they are — 'America/Phoenix', 'America/Chicago', 'America/Los_Angeles', 'America/New_York', 'America/Denver'. Derive it from whatever they say: a state, a city, or a plain 'we're mountain time'. Save it BEFORE calling find_available_slots so every time you offer is already in their clock." },
         job_type: {
           type: "string",
-          description: "One of: lvp, laminate, hardwood, engineered_hardwood, carpet, tile, refinishing, stairs, whole_home, commercial_flooring, other",
+          description: "One of: lvp, laminate, hardwood, engineered_hardwood, carpet, tile, refinishing, repair, stairs, whole_home, commercial_flooring, other",
         },
         answers: {
           type: "array",
@@ -239,7 +241,8 @@ export async function saveLeadDetailsForLead(
   if (input.zip && /^\d{5}$/.test(input.zip.trim())) patch.zip = input.zip.trim()
   let addressChanged: string | null = null
   if (input.address) {
-    let a = input.address.trim().replace(/\s{2,}/g, " ")
+    // No sentence punctuation on the end ("9500 Kenwood Rd, Blue Ash, OH 45242!").
+    let a = input.address.trim().replace(/\s{2,}/g, " ").replace(/[\s,;:!?]+$/, "").replace(/([^A-Za-z])\.+$/, "$1")
     if (isCompleteServiceAddress(a)) {
       const zipInAddr = zipFromAddress(a)
       if (!zipInAddr) {
@@ -325,6 +328,24 @@ export async function saveLeadDetailsForLead(
   return true
 }
 
+const STREET_SUFFIX = "ave|avenue|st|street|rd|road|dr|drive|ln|lane|blvd|boulevard|ct|court|cir|circle|way|pl|place|ter|terrace|hwy|highway|pkwy|parkway|trl|trail|pike"
+/**
+ * The street address inside a message: house number, street, and whatever
+ * follows it up to the end of that sentence (city, state, zip). Null when the
+ * message has no house number + street.
+ */
+export function streetAddressIn(text: string): string | null {
+  const poBox = text.match(/\bp\.?\s*o\.?\s*box\s*\d+[^.!?\n]*/i)
+  if (poBox) return poBox[0].trim().replace(/[\s,;]+$/, "")
+  const m = text.match(new RegExp(`\\b\\d{1,6}\\s+(?:[A-Za-z0-9'#-]+\\.?\\s+){0,5}?(?:${STREET_SUFFIX})\\b\\.?`, "i"))
+  if (!m || m.index === undefined) return null
+  // City, state and zip sit in the same sentence as the street; stop at its
+  // end, and at the first word that starts a new thought.
+  let tail = (text.slice(m.index + m[0].length).match(/^[^.!?\n]*/)?.[0] ?? "")
+  tail = tail.replace(/\s+\b(and|but|so|because|its|it's|it is|is|i|i'm|we|my|the|for|when|can|could|please|thanks|thank|if|he|she|they|you|brian)\b.*$/i, "")
+  return `${m[0]}${tail}`.trim().replace(/[\s,;:!?.]+$/, "").replace(/\s{2,}/g, " ")
+}
+
 /**
  * Deterministic backstop for the Gina failure: an inbound message that IS a
  * street address, arriving while the lead's active appointment has no real
@@ -339,8 +360,13 @@ export async function attachStreetAddressIfMissing(
   inbound: string | null
 ): Promise<boolean> {
   if (!inbound) return false
-  const t = inbound.trim().replace(/\s{2,}/g, " ")
-  if (t.length < 6 || t.length > 120) return false
+  const whole = inbound.trim().replace(/\s{2,}/g, " ")
+  if (whole.length < 6 || whole.length > 200) return false
+  // Only the address is kept. A lead once wrote "yeah i own it. its my house.
+  // 1500 grandin rd cincinnati. brian knows where i am" and the whole sentence
+  // was saved as the street address (simulation, 2026-12-14).
+  const t = streetAddressIn(whole)
+  if (!t) return false
   const { isCompleteServiceAddress } = await import("@/lib/routing")
   if (!isCompleteServiceAddress(t)) return false
   // Ordinary sentences with numbers ("2 furnaces at 189") must not read as
@@ -387,11 +413,11 @@ export async function attachNameIfAsked(
   if (words.some((w) => NOT_A_NAME.test(w))) return false
 
   const [{ data: lead }, { data: lastOut }] = await Promise.all([
-    supabase.from("leads").select("first_name, last_name").eq("id", leadId).maybeSingle(),
+    supabase.from("leads").select("first_name, last_name, metadata").eq("id", leadId).maybeSingle(),
     supabase.from("conversations").select("body").eq("lead_id", leadId).eq("direction", "outbound")
       .order("created_at", { ascending: false }).limit(1).maybeSingle(),
   ])
-  const asked = (lastOut?.body as string | null) ?? ""
+  const asked = englishSource(lead?.metadata, (lastOut?.body as string | null) ?? "")
   const askedLast = /\blast name\b/i.test(asked)
   const askedFull = /\bfull name\b|what'?s your name|your name\?/i.test(asked)
   if (!askedLast && !askedFull) return false
@@ -403,6 +429,10 @@ export async function attachNameIfAsked(
   if (startsWithFirst && words.length > 1) details = { last_name: words.slice(1).map(cap).join(" ") }
   else if (askedLast && words.length === 1) details = { last_name: cap(words[0]) }
   else if (askedFull && words.length >= 2) details = { first_name: cap(words[0]), last_name: words.slice(1).map(cap).join(" ") }
+  // "And what's your full name for the booking?" → "Sandra": that is the first
+  // name. It was dropped, and the booking was then held for "no name on file"
+  // after the lead had said yes to the recap (simulation, 2026-12-14).
+  else if (askedFull && words.length === 1 && !first) details = { first_name: cap(words[0]) }
   if (!details) return false
   if (details.last_name && details.last_name === lead?.last_name && !details.first_name) return false
 
@@ -445,11 +475,427 @@ async function requiredAnswerHold(
   return { text: q.question, escalate: false, missingKeys }
 }
 
+/**
+ * One turn of the text agent. For a flooring contractor's lead the turn director
+ * (lib/turn-director.ts) first reads the newest message and decides the step in
+ * code; the model then writes one message for that step, and the result is
+ * checked against the step before it goes out. Other conversations (FieldBuilt's
+ * own sales tenant) get no plan and run exactly as before.
+ */
 export async function runConversation(
   leadId: string,
   companyId: string,
   incomingMessage: string | null,
   followUpAngle?: string
+): Promise<EngineResult> {
+  const supabase = createServiceRoleClient()
+  let plan: TurnPlan | null = null
+  try {
+    plan = await planTurn(supabase, leadId, companyId, incomingMessage)
+  } catch (err) {
+    console.error("[ai-engine] turn director failed, running the turn without a plan:", err)
+  }
+  // The project the lead named is the job type on the file, whether or not the
+  // writer remembers to save it (reports and the measure notes read it).
+  if (plan) {
+    try {
+      const { data: l } = await supabase.from("leads").select("job_type, metadata").eq("id", leadId).maybeSingle()
+      const named = leadAnswers(l?.metadata).project_type
+      const inferred = !l?.job_type && named ? inferJobType(named) : null
+      if (inferred) await supabase.from("leads").update({ job_type: inferred }).eq("id", leadId).is("job_type", null)
+    } catch (err) {
+      console.error("[ai-engine] could not set the job type from the lead's answer:", err)
+    }
+  }
+  if (plan) console.log(`[ai-engine] turn plan for lead ${leadId}: ${plan.kind}/${plan.stage}${plan.ask ? ` ask=${plan.ask.key}` : ""}${plan.forceSlots ? " force-slots" : ""}${plan.decline ? ` decline(${plan.decline.reason})` : ""}${plan.escalate ? " escalate" : ""}`)
+
+  // A lead already waiting on the owner's call: one fixed, honest line. No
+  // model call, so nothing new can be asked, offered, promised or agreed to.
+  if (plan?.say) return { response: plan.say }
+
+  // Handed to the owner in fixed words, with no model call: a call request, a
+  // problem only the owner can deal with, a must-have question refused twice.
+  // The owner's text and email go out from processAndSave (needs_attention).
+  // A soft hand-off (the lead is booked, or past the measure) keeps the
+  // pipeline stage and alerts the owner right here.
+  if (plan?.escalate) {
+    if (plan.escalate.soft) {
+      const { notifyOwnerCallNeeded } = await import("@/lib/notifications")
+      const { promisedLine } = await import("@/lib/owner-call")
+      await notifyOwnerCallNeeded(companyId, leadId, `${plan.escalate.reason}. ${promisedLine(plan.owner)}`).catch((err) =>
+        console.error("[ai-engine] owner alert failed:", err))
+      return { response: plan.escalate.text }
+    }
+    const { markAttention } = await import("@/lib/attention")
+    await markAttention(supabase, leadId, { reason: plan.escalate.reason, promised: plan.owner.when })
+    return { response: plan.escalate.text, action: { type: "update_status", status: "needs_attention" } }
+  }
+
+  const result = await runConversationCore(leadId, companyId, incomingMessage, followUpAngle, plan)
+  if (!plan) return result
+  try {
+    return await finishTurn(supabase, leadId, companyId, plan, result)
+  } catch (err) {
+    console.error("[ai-engine] finishTurn failed, sending the reply as written:", err)
+    return result
+  }
+}
+
+/**
+ * Checks the written message against the step the director set, in code:
+ *   - a lead that does not fit is never booked and never offered times
+ *   - a flooring price the company did not advertise never ships
+ *   - a message that was meant to ask the step's question and did not gets it
+ *     appended, so no reply leaves the lead with nothing to answer
+ *   - the question is counted as asked (the "asked twice" hand-off reads this)
+ */
+async function finishTurn(
+  supabase: ReturnType<typeof createServiceRoleClient>,
+  leadId: string,
+  companyId: string,
+  plan: TurnPlan,
+  result: EngineResult
+): Promise<EngineResult> {
+  let response = (result.response ?? "").trim()
+  let action = result.action
+  if (result.silent) return result
+  /** The owner-call sentence this turn added, kept word for word through the later rewrites */
+  let ownerPromise = ""
+
+  if (plan.decline) {
+    if (action?.type === "book_appointment" || action?.type === "reschedule_appointment") action = undefined
+    if (!response || /\b\d{1,2}(:\d{2})?\s*(am|pm)\b/i.test(response)) {
+      response = "Thanks for the details. This one is outside what we take on right now, so I don't want to waste your time. If anything changes, text us here."
+    }
+    const { data: row } = await supabase.from("leads").select("notes").eq("id", leadId).maybeSingle()
+    const note = `Not booked by the assistant: ${plan.decline.reason}`
+    if (!String(row?.notes ?? "").includes(note)) {
+      await supabase.from("leads").update({ notes: row?.notes ? `${row.notes} | ${note}` : note }).eq("id", leadId)
+    }
+    action = { type: "update_status", status: "closed_lost" }
+  }
+
+  // ── A visit is cancelled only when the lead asked for that ────────────────
+  // (A lead who answered "thanks" to a confirm question had the visit cancelled.)
+  if (action?.type === "cancel_appointment") {
+    if (plan.intent !== "cancel" && !(plan.intent === "stop" && plan.stage === "booked")) {
+      console.warn(`[ai-engine] cancel dropped for lead ${leadId}: their message did not ask to cancel`)
+      action = undefined
+      response = plan.appointment ? `Your measure is still set for ${plan.appointment.label}. Do you want to keep it or cancel it?` : response
+    } else if (!/\bcancel/i.test(response)) {
+      response = `Your measure is cancelled. ${response || "If you want a new time later, just text us here."}`.trim()
+    }
+  }
+
+  // ── A lead waiting on the owner's call is only kept company ────────────────
+  // No question, no visit times, no price, no hour for the call, no booking.
+  // A reply outside those limits becomes the fixed holding line.
+  if (plan.stage === "handoff" && !plan.escalate) {
+    const { holdingText } = await import("@/lib/owner-call")
+    if (action && !(action.type === "update_status" && action.status === "closed_lost")) action = undefined
+    const outside = !response || /\?/.test(response) || response.length > 220 ||
+      /\b\d{1,2}(:\d{2})?\s*(am|pm)\b|\b(this (morning|afternoon|evening)|tonight|within|in (an?|\d+) (hour|minute)|shortly|right away|asap)\b/i.test(response) ||
+      /\$\s?\d|per (sq|square)|\byou'?re right\b|\bbook(ed|ing)?\b|\bschedul/i.test(response)
+    if (outside) {
+      if (response) console.warn(`[ai-engine] reply to a handed-off lead ${leadId} stepped outside the limits; using the holding line`)
+      response = holdingText(plan.owner, null)
+    }
+    return { ...result, response, action }
+  }
+
+  // ── A hand-off always says who calls, and when ─────────────────────────────
+  // The writer (or the availability check) handed this lead to a person. What
+  // the lead is told is built here from the account's owner, never left to the
+  // model ("someone will reach out within 24 hours" was its own invention).
+  if (!plan.decline && action?.type === "update_status" && action.status === "needs_attention") {
+    const { handoffText, promisedLine } = await import("@/lib/owner-call")
+    const { markAttention } = await import("@/lib/attention")
+    const { data: row } = await supabase.from("leads").select("metadata").eq("id", leadId).maybeSingle()
+    const reason = String((((row?.metadata ?? {}) as Record<string, unknown>).attention as { reason?: string } | undefined)?.reason ?? "")
+    const kind = reason === "out_of_area" ? "out_of_area" : reason === "calendar_full" ? "calendar_full"
+      : /\b(call|phone|talk|speak)\b/i.test(reason) ? "wants_call" : "generic"
+    response = handoffText(kind, plan.owner)
+    if (plan.stage === "booked") {
+      // Their visit stays on the calendar: the owner is alerted, the stage is not touched.
+      action = undefined
+      const { notifyOwnerCallNeeded } = await import("@/lib/notifications")
+      await notifyOwnerCallNeeded(companyId, leadId, `${reason || "Your assistant flagged this booked lead for you"}. ${promisedLine(plan.owner)}`)
+        .catch((err) => console.error("[ai-engine] owner alert failed:", err))
+    } else {
+      // The owner's text and email say what the lead was promised.
+      await markAttention(supabase, leadId, { promised: plan.owner.when, ...(reason ? {} : { reason: "Your assistant handed this lead to you" }) })
+    }
+  }
+
+  // ── A booked visit is never re-offered ─────────────────────────────────────
+  // The step said no times (the visit is booked, done, or cancelled and they
+  // did not ask for a new one). A message that offers windows anyway is replaced
+  // with the fact on file.
+  if (plan.blockSlots && response && (plan.stage === "booked" || plan.stage === "post_measure" || plan.stage === "cancelled") &&
+      /\bwe have\b[^?]*\b\d{1,2}(:\d{2})?\s*(am|pm)\b[^?]*\bor\b[^?]*\?/i.test(response)) {
+    console.warn(`[ai-engine] times offered to a lead at ${plan.stage} (lead ${leadId}); replaced`)
+    response = plan.appointment
+      ? `You're already set for ${plan.appointment.label}. If you need to move it, just say so.`
+      : "Nothing new to schedule on our side right now. If you'd like a visit, just say so."
+  }
+
+  // ── "Let me lock that in" books nothing ────────────────────────────────────
+  // A promise to book, with no booking this turn, leaves the lead waiting on a
+  // message that never comes. It becomes the recap, whose yes does book.
+  if (!action && response && !/\?/.test(response) && (plan.stage === "scheduling" || plan.stage === "booked" || plan.stage === "offer_times") &&
+      /\b(let me|i'?ll|i will|going to)\b[^.!?]*\b(lock|book|get (that|you|it)|set (that|you|it)|schedule|put you)\b/i.test(response)) {
+    const recap = await buildConsentRecap(supabase, leadId, companyId, response)
+    if (/\b\d{1,2}(:\d{2})?\s*(am|pm)\b/i.test(recap)) {
+      console.warn(`[ai-engine] promise to book with no booking for lead ${leadId}; replaced with the recap`)
+      response = recap
+    }
+  }
+
+  // ── A booking is confirmed in words that say so ────────────────────────────
+  // The model booked and wrote something else ("Wait, I need to actually book
+  // this now. Let me do that." reached a lead in the Dec 14 simulation).
+  if (action?.type === "book_appointment" && response && !claimsBookingLanguage(response)) {
+    console.warn(`[ai-engine] booking reply for lead ${leadId} did not confirm the booking; replaced`)
+    response = "You're booked. I'll text the confirmation with the details in a moment."
+  }
+
+  // ── Nothing about the machinery ────────────────────────────────────────────
+  // Sentences about forms, files, the system or the assistant's own process are
+  // dropped ("Those are already saved from your form", "The system does require
+  // a timeline answer before I can book").
+  if (response) {
+    const INTERNAL = /\b(already saved|saved (from|on|in|to) (your|the)|from your form|on (your|the) (lead )?file|the system (requires?|does require|needs|won'?t|will not|is)|my instructions|i'?m not able to schedule|i need to actually|let me do that)\b/i
+    const kept = response.split(/(?<=[.!?])\s+/).filter((sentence) => !INTERNAL.test(sentence))
+    const cleaned = kept.join(" ").trim()
+    if (cleaned !== response) {
+      console.warn(`[ai-engine] internal talk removed from the reply for lead ${leadId}`)
+      response = cleaned
+    }
+  }
+
+  // ── Only the owner can answer that ─────────────────────────────────────────
+  // The writer marked a question the company's facts do not cover. The lead is
+  // told, in fixed words, that the owner will call to verify it, the owner gets
+  // a text and an email with the question, and the conversation goes on.
+  {
+    const { ASK_OWNER } = await import("@/lib/turn-director")
+    const marker = response.match(ASK_OWNER)
+    // Decided by the director's check before the writer wrote, or flagged by the
+    // writer itself. Never on a turn that hands the lead over or turns it away.
+    const handingOver = action?.type === "update_status" && (action.status === "needs_attention" || action.status === "closed_lost")
+    const flagged = plan.ownerQuestion || (marker && plan.stage === "post_measure")
+    if (marker && !flagged) response = response.replace(new RegExp(ASK_OWNER.source, "gi"), " ").replace(/\s{2,}/g, " ").trim()
+    if (flagged && !handingOver && !plan.decline && response) {
+      const { handoffText, promisedLine } = await import("@/lib/owner-call")
+      const question = (plan.ownerQuestion || marker?.[1] || "").trim().replace(/[.?!\s]+$/, "").slice(0, 140)
+      // The marker goes, together with whatever half sentence led into it
+      // ("For the radiant heat question, [[ASK_OWNER: ...]]").
+      const rest = response
+        .replace(new RegExp(`(^|(?<=[.!?])\\s+)[^.!?\\[]*${ASK_OWNER.source}[.!?]?\\s*`, "gi"), " ")
+        .replace(new RegExp(ASK_OWNER.source, "gi"), " ")
+        .replace(/\s{2,}/g, " ").trim()
+      // The promise is said once, in the system's words.
+      const restClean = rest.split(/(?<=[.!?])\s+/)
+        .filter((sentence) => !/\b(owner|team|someone|he|she|they|brian)\b[^.!?]*\b(reach out|call you|give you a call|get back|be in touch|answer that|confirm that|look at that|go over that)\b/i.test(sentence) || /\?\s*$/.test(sentence))
+        .join(" ").trim()
+      // One promise and one alert per conversation: a second question in the
+      // same half day rides on the call that is already coming.
+      const { data: row } = await supabase.from("leads").select("metadata").eq("id", leadId).maybeSingle()
+      const lastAlert = ((((row?.metadata ?? {}) as Record<string, unknown>).owner_alert ?? {}) as { at?: string }).at
+      const alreadyComing = !!lastAlert && Date.now() - Date.parse(lastAlert) < 12 * 60 * 60 * 1000
+      const promise = alreadyComing
+        ? `${plan.owner.first || "The team"} will go over that on the call too.`
+        : handoffText("owner_question", plan.owner)
+      response = restClean ? `${promise} ${restClean}` : promise
+      ownerPromise = promise
+      if (!alreadyComing) {
+        const { notifyOwnerCallNeeded } = await import("@/lib/notifications")
+        await notifyOwnerCallNeeded(companyId, leadId, `Asked something only you can confirm${question ? `: ${question}` : ""}. ${promisedLine(plan.owner)}`)
+          .catch((err) => console.error("[ai-engine] owner alert failed:", err))
+      }
+    }
+  }
+
+  // ── Price guard ───────────────────────────────────────────────────────────
+  // The only money a flooring assistant may state is what the company's own
+  // measure and offer lines say. Anything else is rewritten once, then replaced.
+  if (response) {
+    const { data: kbRow } = await supabase.from("knowledge_base").select("pricing_info").eq("company_id", companyId).maybeSingle()
+    const approved = approvedPricingLines(kbRow?.pricing_info as string | null)
+    let leaked = unapprovedPrices(response, approved)
+    if (leaked.length > 0) {
+      console.warn(`[ai-engine] price guard: reply for lead ${leadId} states ${leaked.join(", ")}; rewriting`)
+      try {
+        const fixed = await anthropic.messages.create({
+          model: "claude-sonnet-4-6",
+          max_tokens: 200,
+          messages: [{
+            role: "user",
+            content: `Rewrite this text message from a flooring company's assistant so it states NO dollar amount, no price per square foot, no range and no number of any kind about cost or budget (do not repeat the customer's own number either). Keep everything else: the meaning, the tone, the length, and any question it ends with. If it compares the job to their budget, say only that the project is outside what the company takes on right now. Output only the rewritten message.\n\nMessage:\n${response}`,
+          }],
+        })
+        logUsage({ site: "sms-price-guard", companyId, leadId, model: "claude-sonnet-4-6", usage: fixed.usage })
+        const t = fixed.content.filter((b) => b.type === "text").map((b) => (b as { text: string }).text).join("").trim()
+        if (t) response = t
+      } catch (err) {
+        console.error("[ai-engine] price guard rewrite failed:", err)
+      }
+      leaked = unapprovedPrices(response, approved)
+      if (leaked.length > 0) response = plan.ask ? `${PRICE_FALLBACK} ${plan.ask.question}` : PRICE_FALLBACK
+    }
+  }
+
+  // ── The recap names the window ────────────────────────────────────────────
+  // The lead's yes books whatever the recap says, so a recap without a clock
+  // time ("Thursday, afternoon window, at ... Sounds good?") gives the booking
+  // nothing to hold on to. It is replaced with the recap built from the offered
+  // slots, which always states the day, the window and the address.
+  if (plan.stage === "scheduling" && (!action || action.type === "update_status") && response &&
+      /\b(lock (it|that|you) in|double check|to confirm)\b/i.test(response) && /\?\s*$/.test(response) &&
+      !/\b\d{1,2}(:\d{2})?\s*(am|pm)\b/i.test(response)) {
+    const rebuilt = await buildConsentRecap(supabase, leadId, companyId, response)
+    if (/\b\d{1,2}(:\d{2})?\s*(am|pm)\b/i.test(rebuilt)) {
+      console.warn(`[ai-engine] recap without a clock time for lead ${leadId}; using the recap built from the offered slots`)
+      response = rebuilt
+    }
+  }
+
+  // ── The recap names a time that was offered ───────────────────────────────
+  // The lead's yes books what the recap says. A recap for a day that was never
+  // offered (a Spanish lead's "mañana" was read as "tomorrow" and the recap said
+  // Tuesday when the openings were Wednesday and Thursday) must not go out: the
+  // real openings are offered again instead.
+  if ((plan.stage === "scheduling" || plan.stage === "booked") && !action && response &&
+      /\b(sounds good|does that work|work for you|is that right|all correct|look right|look good)\b[^?]*\?\s*$/i.test(response) &&
+      /\b\d{1,2}(:\d{2})?\s*(am|pm)\b/i.test(response)) {
+    const { data: l } = await supabase.from("leads").select("selected_slots, zip, timezone").eq("id", leadId).maybeSingle()
+    const offered = Object.values((l?.selected_slots ?? {}) as Record<string, { iso?: string }>).map((v) => v?.iso).filter(Boolean) as string[]
+    if (offered.length > 0) {
+      const { zipToTimeZone } = await import("@/lib/timezones")
+      const zone = zipToTimeZone(l?.zip as string | null) ?? (l?.timezone as string | null) ?? "America/New_York"
+      const text = response.toLowerCase()
+      const said = windowStartsIn(response).length ? windowStartsIn(response) : clockTimesIn(response)
+      const namesOffered = offered.some((iso) =>
+        text.includes(new Date(iso).toLocaleDateString("en-US", { weekday: "long", timeZone: zone }).toLowerCase()) &&
+        said.includes(slotClockLabel(iso, zone)))
+      if (!namesOffered) {
+        console.warn(`[ai-engine] recap for lead ${leadId} names a time that was not offered; offering the real openings again`)
+        response = builtSlotOffer(offered.sort().map((iso) => ({ label: "", isoStart: iso })), zone)
+      }
+    }
+  }
+  // One consent question, not two ("Want me to lock that in? Sounds good?").
+  response = response.replace(/\?\s+Sounds good\?\s*$/i, "?")
+
+  // ── The step's question ───────────────────────────────────────────────────
+  const tookAction = !!action && action.type !== "update_status"
+  const closing = action?.type === "update_status" && (action.status === "closed_lost" || action.status === "needs_attention")
+  if (plan.ask && plan.kind !== "follow_up" && !tookAction && !closing && !plan.decline) {
+    let ask: TurnPlan["ask"] = plan.ask
+    if (!asksSomething(response) && ask.kind !== "prep") {
+      // The read step can miss an answer that the writer then saved itself.
+      // Asking that question again would be the "you just asked me that" bug,
+      // so the step is decided again from what is on file now.
+      const { data: fresh } = await supabase.from("leads").select("metadata, zip").eq("id", leadId).maybeSingle()
+      const nowAnswered = ask.kind === "zip"
+        ? !!(fresh?.zip as string | null)
+        : !!leadAnswers(fresh?.metadata)[ask.key]
+      if (nowAnswered) {
+        const next = await planTurn(supabase, leadId, companyId, "", { skipRead: true }).catch(() => null)
+        ask = next?.ask ?? null
+      }
+      if (ask) {
+        console.warn(`[ai-engine] dead-end reply for lead ${leadId} at ${plan.stage}; adding the step's question (${ask.key})`)
+        const lead = response.replace(/\s+$/, "")
+        response = lead && lead.length <= 200 ? `${lead} ${ask.question}` : ask.question
+      }
+    }
+    if (ask && asksSomething(response)) await recordAsk(supabase, leadId, ask.key)
+  }
+
+  // ── A text message, not a letter ───────────────────────────────────────────
+  // A lead who asks five things at once got a 514-character reply. Over the
+  // limit, the message is tightened once, keeping every fact and its question.
+  if (response.length > MAX_REPLY_CHARS && action?.type !== "book_appointment") {
+    const fixedStart = ownerPromise && response.startsWith(ownerPromise) ? ownerPromise : ""
+    const body = fixedStart ? response.slice(fixedStart.length).trim() : response
+    try {
+      const tight = await anthropic.messages.create({
+        model: "claude-haiku-4-5-20251001",
+        max_tokens: 200,
+        messages: [{
+          role: "user",
+          content: `Shorten this text message from a flooring company's assistant to under ${MAX_REPLY_CHARS - 40 - ownerPromise.length} characters. Keep every fact, every day, time, name and address exactly as written (including who is writing and that it is an AI assistant), and keep the final question word for word. Plain sentences, no lists, no labels, no dashes, no asterisks. Add nothing. Output only the message.\n\nMessage:\n${body}`,
+        }],
+      })
+      logUsage({ site: "sms-shorten", companyId, leadId, model: "claude-haiku-4-5-20251001", usage: tight.usage })
+      const t = tight.content.filter((b) => b.type === "text").map((b) => (b as { text: string }).text).join("").trim()
+      if (t && t.length < body.length && unapprovedPrices(t, "").length === 0) response = fixedStart ? `${fixedStart} ${t}` : t
+    } catch (err) {
+      console.error("[ai-engine] shortening the reply failed, sending it as written:", err)
+    }
+  }
+
+  // ── The first message says it is an AI assistant ───────────────────────────
+  // Checked last, after every rewrite above (the shortening pass once dropped
+  // the words from a long opener).
+  if (plan.kind === "opener" && response && !/\bAI\b/.test(response)) {
+    const [{ data: cfg }, { data: co }] = await Promise.all([
+      supabase.from("ai_agent_config").select("agent_name").eq("company_id", companyId).maybeSingle(),
+      supabase.from("companies").select("name").eq("id", companyId).maybeSingle(),
+    ])
+    const agentName = String(cfg?.agent_name ?? "").trim()
+    const named = agentName ? new RegExp(`\\b(${agentName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}),?\\s+(with|from|at|here with)\\b`, "i") : null
+    response = named && named.test(response)
+      ? response.replace(named, "$1, the AI assistant $2")
+      : `This is ${agentName ? `${agentName}, the AI assistant` : "the AI assistant"} with ${(co?.name as string | null) ?? "the company"}. ${response.replace(/^(hi|hey|hello)[^.!?]*[.!?]\s*/i, "")}`
+    console.warn(`[ai-engine] opener for lead ${leadId} did not say it is an AI assistant; added`)
+  }
+
+  return { ...result, response, action }
+}
+
+/** Longer than this and a reply is tightened before it goes out (two SMS segments). */
+const MAX_REPLY_CHARS = 320
+
+/**
+ * A two-window offer written from the slots themselves: "We have Thursday,
+ * Dec 3, 10 to 11am, or Friday, Dec 4, 12 to 2pm. Which works better for you?"
+ * The second window is on another day when there is one.
+ */
+function builtSlotOffer(slots: Array<{ label: string; isoStart: string }>, tz: string): string {
+  const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { timeZone: tz, weekday: "long", month: "short", day: "numeric" })
+  const clock = (iso: string) => new Date(iso).toLocaleTimeString("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit" }).toLowerCase().replace(":00", "").replace(/\s+/g, "")
+  const windowOf = (sl: { label: string; isoStart: string }) => {
+    // The label carries the window the company set: "... (10:00 AM–11:00 AM)".
+    const m = sl.label.match(/\(([^()]+?)\s*[–—-]\s*([^()]+?)\)\s*$/)
+    if (!m) return clock(sl.isoStart)
+    const short = (t: string) => t.trim().toLowerCase().replace(":00", "").replace(/\s+/g, "")
+    const a = short(m[1]), b = short(m[2])
+    return a.slice(-2) === b.slice(-2) ? `${a.slice(0, -2)} to ${b}` : `${a} to ${b}`
+  }
+  const first = slots[0]
+  const second = slots.find((sl) => day(sl.isoStart) !== day(first.isoStart)) ?? slots[1]
+  const line = (sl: { label: string; isoStart: string }) => `${day(sl.isoStart)}, ${windowOf(sl)}`
+  return second
+    ? `We have ${line(first)}, or ${line(second)}. Which works better for you?`
+    : `We have ${line(first)}. Does that work for you?`
+}
+
+/** The measure and offer lines the company wrote: the only money the assistant may state. */
+function approvedPricingLines(pricingInfo: string | null | undefined): string {
+  return (pricingInfo ?? "")
+    .split("\n")
+    .filter((line) => /^\s*(IN-HOME MEASURE|CURRENT ADVERTISED OFFER|OTHER OFFERS):/.test(line))
+    .join("\n")
+}
+
+async function runConversationCore(
+  leadId: string,
+  companyId: string,
+  incomingMessage: string | null,
+  followUpAngle: string | undefined,
+  plan: TurnPlan | null
 ): Promise<EngineResult> {
   const supabase = createServiceRoleClient()
 
@@ -482,12 +928,12 @@ export async function runConversation(
       .order("created_at", { ascending: true }),
     supabase
       .from("ai_agent_config")
-      .select("generated_system_prompt, agent_name, working_hours_start, working_hours_end, timezone, available_days, appointment_windows, booking_horizon_days, max_appointments_per_day, per_day_slots, min_booking_lead_days, disqualifiers, qualifying_questions, messenger_instructions, min_bookable_price")
+      .select("generated_system_prompt, agent_name, tone, custom_instructions, working_hours_start, working_hours_end, timezone, available_days, appointment_windows, booking_horizon_days, max_appointments_per_day, per_day_slots, min_booking_lead_days, disqualifiers, qualifying_questions, messenger_instructions, min_bookable_price")
       .eq("company_id", companyId)
       .single(),
     supabase
       .from("knowledge_base")
-      .select("business_description, services_offered, service_areas, custom_ai_knowledge, financing_options, pricing_info")
+      .select("business_description, services_offered, service_areas, custom_ai_knowledge, financing_options, pricing_info, unique_selling_points, team_info, years_in_business, certifications, testimonials")
       .eq("company_id", companyId)
       .single(),
     // Lead's own appointment history (past + upcoming) — include id for cancel/reschedule tools
@@ -620,8 +1066,18 @@ You have no list of times in this prompt. The ONLY times you may offer, recap or
     : formatSlotsForPrompt(availableSlots)
 
   // Build system prompt
-  const baseSystemPrompt =
-    agent?.generated_system_prompt ||
+  // Flooring accounts: identity and facts from a fixed template (lib/agent-prompt.ts),
+  // the same structure for every account. The model-written prompt stored at
+  // onboarding is no longer read for them.
+  const baseSystemPrompt = copy.trade === "flooring" && !isSalesConversation
+    ? composeFlooringBasePrompt({
+        companyName: company?.name ?? "the company",
+        agentName: agent?.agent_name ?? "the assistant",
+        tone: agent?.tone as string | null,
+        customInstructions: agent?.custom_instructions as string | null,
+        kb,
+      })
+    : agent?.generated_system_prompt ||
     buildFallbackSystemPrompt(
       agent?.agent_name ?? "the assistant",
       company?.name ?? "the company",
@@ -657,7 +1113,12 @@ You have no list of times in this prompt. The ONLY times you may offer, recap or
   // exists (even with no pricing info at all) so the never-assume /
   // never-quote rules are always in force.
   const pricingPolicyBlock = (() => {
-    const info = (kb as { pricing_info?: string } | null)?.pricing_info?.trim()
+    const rawInfo = (kb as { pricing_info?: string } | null)?.pricing_info?.trim()
+    // Flooring: only the measure and offer lines reach the model. Prices read
+    // off the company's website ("carpet from $3.49 a sq ft") used to ride along
+    // marked "internal reference only", and the assistant then confirmed one
+    // when a lead quoted it back. It cannot confirm a number it was never shown.
+    const info = copy.trade === "flooring" ? (approvedPricingLines(rawInfo) || undefined) : rawInfo
     if (copy.trade === "flooring") {
       // Flooring has no price to give by text: the quote exists only after the
       // measure. What the assistant MAY say is exactly two things the company
@@ -670,8 +1131,9 @@ You have no list of times in this prompt. The ONLY times you may offer, recap or
         ...(info ? ["--- COMPANY PRICING AND OFFER NOTES ---", info, "--- END NOTES ---"] : []),
         "HARD RULES, NO EXCEPTIONS:",
         "• Never quote a flooring price: no total, no price per square foot, no range, no \"starts at\", and never confirm or deny a number the lead floats. The exact quote comes from the team after the in-home measure, because it depends on the rooms, the subfloor and the product they pick. Say that, then move on.",
+        "• The ONLY exception: a price written inside a CURRENT ADVERTISED OFFER or OTHER OFFERS line (an all-in rate per square foot, a package price). Say that price exactly as written, follow its \"How to talk about it\" note, and never multiply it into a total for their home or apply it to anything the line does not name.",
         "• THE MEASURE: if the notes have an IN-HOME MEASURE line, that is what the measure costs and you say exactly that. If there is no such line, do NOT say the measure is free and do NOT invent a fee: say the office confirms that when the visit is set.",
-        "• THE OFFER: if the notes have a CURRENT ADVERTISED OFFER line, that is the offer this company picked for its ads and the lead most likely answered it. Bring it up yourself (first message, when offering times, in the booking confirmation), stated exactly as written with its conditions and end date. Never improve it, stack it, extend it, or promise it applies to this lead's project: say the team confirms what applies at the measure. With no such line, there is no offer and you never invent one.",
+        "• THE OFFER: if the notes have a CURRENT ADVERTISED OFFER line, that is the offer this company picked for its ads and the lead most likely answered it. Bring it up yourself (first message, when offering times, in the booking confirmation), stated exactly as written with its conditions and end date. Never improve it, stack it, extend it, or promise it applies to this lead's project: say the team confirms what applies at the measure. With no such line, there is no offer and you never invent one. When the offer line has a \"How to talk about it\" note, that note is the owner's own instruction for it and wins over this rule.",
         "• Material prices, labor rates or past job prices anywhere in the notes are INTERNAL REFERENCE ONLY. Never state them.",
         "• Make ZERO assumptions beyond what is written above.",
         "=== END PRICES, THE MEASURE AND THE OFFER ===",
@@ -826,7 +1288,23 @@ What to do instead: Tell the lead what the system found RIGHT NOW. If there are 
   const staticPrefix = [baseSystemPrompt, financingBlock, pricingPolicyBlock, customKnowledgeBlock, conversationFlow, qualificationBlock, phoneCallsBlock, rosterBlock, messengerBlock]
     .filter(Boolean)
     .join("\n\n")
-  const dynamicTail = [slotsBlock, leadContext, answersBlock, reasoningBlock, smsHardRules]
+  // An offer whose note depends on size ("over 500 sq ft") needs this lead's
+  // size beside it. Deep in the form answers it was missed when the first
+  // message was written (Superior Floor Care sim, Dec 10, 2026). Per lead, so
+  // it lives in the uncached tail.
+  const offerSizeBlock = (() => {
+    const info = (kb as { pricing_info?: string } | null)?.pricing_info ?? ""
+    if (copy.trade !== "flooring" || !/CURRENT ADVERTISED OFFER:.*How to talk about it:/.test(info)) return ""
+    const ans = leadAnswers(lead.metadata) as Record<string, string>
+    const form = (((lead.metadata as Record<string, unknown> | null)?.form_answers ?? {}) as Record<string, unknown>)
+    const bits = [
+      ans.project_size,
+      ...Object.entries(form).filter(([k]) => /size|square|sq\.? ?ft|footage|room/i.test(k)).map(([, v]) => String(v)),
+    ].filter((v): v is string => !!v && !!v.trim())
+    const uniq = [...new Set(bits.map((b) => b.trim()))]
+    return `=== OFFER CHECK ===\nTHIS LEAD'S PROJECT SIZE: ${uniq.length ? uniq.join(" · ") : "not known yet"}.\nWhenever you mention the offer (the first message included), say it the way its "How to talk about it" note says for THIS size.`
+  })()
+  const dynamicTail = [slotsBlock, leadContext, answersBlock, offerSizeBlock, reasoningBlock, smsHardRules, plan?.directive ?? ""]
     .filter(Boolean)
     .join("\n\n")
   // 1-hour TTL: SMS leads reply minutes to hours apart, so the 5-minute default mostly expired.
@@ -861,7 +1339,9 @@ What to do instead: Tell the lead what the system found RIGHT NOW. If there are 
 - If there are no notes or answers, ask what they're looking to do.
 - Never say "I saw you reached out about [service category]". That sounds like a form letter.
 - No price and no times in this message.
-- If your PRICES block has a CURRENT ADVERTISED OFFER line, name that offer in a few words, exactly as written: it is what they answered ("...about the free in-home design consult"). Without that line, say nothing about offers or deals.
+- If your PRICES block has a CURRENT ADVERTISED OFFER line, name that offer in a few words, exactly as written: it is what they answered ("...about the free in-home design consult"). If the line has a "How to talk about it" note, follow the note (it wins), checked against the OFFER CHECK size. Without that line, say nothing about offers or deals.
+- When that note gives a different sentence for a project of THIS lead's size, that sentence takes the place of the offer wording: write one short sentence that the in-home measure and quote are free, then the note's sentence for this size as its own sentence, complete: every part the note asks you to say, nothing dropped. Never join the two with "plus" or "and", and never list the offer and then take it back.
+- With an offer sentence in it, this message may run to three short sentences.
 - Working hours rules do NOT apply here. Just write the message text.`,
     })
   } else if (isFollowUp) {
@@ -921,21 +1401,29 @@ What to do instead: Tell the lead what the system found RIGHT NOW. If there are 
   // here, before the model's turn, and nothing else can take its place.
   // Everything that protects a booking (the agreed-time contract, the address,
   // the name, the qualification gate) still runs in processAndSave.
-  if (!isSalesConversation && incomingMessage && !isFollowUp) {
-    const lastOutbound = [...history].reverse().find((m) => m.direction === "outbound")?.body ?? ""
+  if (!isSalesConversation && incomingMessage && !isFollowUp && !plan?.blockSlots) {
+    const lastOutbound = englishSource(lead.metadata, [...history].reverse().find((m) => m.direction === "outbound")?.body ?? "")
     const namesTime = /\b\d{1,2}(:\d{2})?\s*(am|pm)\b/i.test(lastOutbound)
     const askedToConfirm =
       /\b(sounds good|does that work|work for you|is that right|all correct|shall i|should i|want me to|ok to)\b[^?]*\?/i.test(lastOutbound) &&
       /\b(lock (it|that|you) in|confirm|double check|book|move|switch|change|reschedul\w*)\b/i.test(lastOutbound)
+    // A consent question that names the time AND the street address is a recap,
+    // whatever its other words ("Got you Erin. Thursday, December 17, 10 to
+    // 11am, at 1700 Madison Rd. Sounds good?" had none of the verbs above, so
+    // the lead's yes booked nothing).
+    const recapByShape =
+      /\b(sounds good|does that work|work for you|is that right|all correct|look right|look good)\b[^?]*\?\s*$/i.test(lastOutbound) &&
+      /\bat \d{1,6}\s+[A-Za-z]/.test(lastOutbound)
     const promisedNow = /\b(moving|booking|locking|switching)\b[^.?!]*\b(now|right now|right away)\b/i.test(lastOutbound)
     const said = incomingMessage.trim().toLowerCase()
     const affirms =
       /^(yes|yea|yeah|yep|yup|ya|sure|ok|okay|k|correct|right|perfect|great|sounds good|sounds great|that works|works|works for me|looks good|good|go ahead|book it|do it|please do|lets do it|let's do it|confirmed|confirm)\b/.test(said) ||
+      /^(s[ií]|claro|correcto|perfecto|de acuerdo|est[aá] bien|vale|dale|adelante)(?![a-záéíóúñ])/.test(said) ||
       /\b(go ahead|book it|move it|lock it in|that works|works for me|sounds good|please do|do it)\b/.test(said)
     const objects = /\?|\b(but|actually|instead|different|another|earlier|later|not|n't|can we|could we|wait|wrong|cancel|hold off)\b/.test(said)
     const hasOfferedSlots =
       !!lead.selected_slots && Object.keys(lead.selected_slots as Record<string, unknown>).length > 0
-    if (namesTime && (askedToConfirm || promisedNow) && affirms && !objects && hasOfferedSlots) {
+    if (namesTime && (askedToConfirm || recapByShape || promisedNow) && affirms && !objects && hasOfferedSlots) {
       try {
         const slotList = Object.values(lead.selected_slots as Record<string, { iso?: string }>)
           .map((v) => v?.iso).filter(Boolean).sort()
@@ -951,8 +1439,8 @@ What to do instead: Tell the lead what the system found RIGHT NOW. If there are 
               role: "user" as const,
               content:
                 `SYSTEM: The lead just said yes to the time in your last message. Call book_appointment now for that time. ` +
-                `The scheduled_at values you offered were: ${slotList.join(", ")}. Use the one your last message named, copied exactly. ` +
-                `Pass the street address on file.`,
+                `The times you offered, each with its scheduled_at value: ${slotList.map((iso) => `${new Date(iso as string).toLocaleString("en-US", { timeZone: tz, weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" })} = ${iso}`).join("; ")}. ` +
+                `Use the scheduled_at of the one your last message named, copied exactly. Pass the street address on file.`,
             },
           ],
         })
@@ -960,6 +1448,16 @@ What to do instead: Tell the lead what the system found RIGHT NOW. If there are 
         const call = forced.content.find((b) => b.type === "tool_use" && b.name === "book_appointment")
         if (call && call.type === "tool_use") {
           const input = call.input as { scheduled_at: string; address?: string; notes?: string }
+          // The lead said yes to the WORDS of the recap, so the recap decides the
+          // time. Asked to pick from raw UTC timestamps, the model returned the
+          // first one on the list (10am) for a lead who had agreed to "3 to 6pm",
+          // and because 10am was a real offered slot nothing downstream objected
+          // (simulation, 2026-12-01: 2 of 13 bookings landed on the wrong window).
+          const fromRecap = resolveAgreedSlot(slotList as string[], NaN, tz, [lastOutbound])
+          if (fromRecap && fromRecap.iso !== input.scheduled_at) {
+            console.warn(`[ai-engine] recap consent: model sent ${input.scheduled_at}, the recap names ${fromRecap.iso}; using the recap`)
+            input.scheduled_at = fromRecap.iso
+          }
           const hadBooking = appointments.some((a) => a.status === "scheduled" && new Date(a.scheduled_at) > new Date())
           console.log(`[ai-engine] recap consent: ${hadBooking ? "moving" : "booking"} on a clear yes for lead ${leadId} (${input.scheduled_at})`)
           // Written in code: the confirmation text right after carries the day,
@@ -978,11 +1476,16 @@ What to do instead: Tell the lead what the system found RIGHT NOW. If there are 
   }
 
   // Call Claude
+  // When the director's step is "offer times", the availability lookup is not
+  // left to the model: the call is forced. (It used to write "Let me pull up
+  // some times" and stop, in a third of the simulated conversations.)
+  const forceSlots = !!plan?.forceSlots && !isSalesConversation && !!incomingMessage
   const claudeResponse = await anthropic.messages.create({
     model: "claude-sonnet-4-6",
     max_tokens: 500,
     system: systemPrompt,
     tools: activeTools,
+    ...(forceSlots ? { tool_choice: { type: "tool" as const, name: "find_available_slots" } } : {}),
     messages,
   })
   logUsage({ site: "sms-main", companyId, leadId, model: "claude-sonnet-4-6", usage: claudeResponse.usage })
@@ -997,6 +1500,7 @@ What to do instead: Tell the lead what the system found RIGHT NOW. If there are 
   let findSlotsDate:      string | null = null
   let findSlotsPart:      string | null = null
   let detailsSaved = false
+  let rogueClose = false
 
   // update_lead_details is a pure side-effect write, executed immediately —
   // deliberately NOT routed through the single `action` slot, so it can
@@ -1094,6 +1598,16 @@ What to do instead: Tell the lead what the system found RIGHT NOW. If there are 
         action = { type: "reschedule_appointment", ...input }
       } else if (block.name === "update_lead_status") {
         const input = block.input as { status: "qualified" | "closed_lost" | "needs_attention"; reason?: string }
+        // With a turn plan, closing a lead is the director's call: it happens
+        // when the lead wants out or when what they said matches a rule the
+        // company wrote. A close the model decides alone (it turned away a
+        // 150 sq ft bedroom because an OFFER was "for projects over 500 sq ft")
+        // is ignored, and the reply is replaced by the step's question.
+        if (plan && input.status === "closed_lost" && !plan.decline && plan.intent !== "stop" && plan.intent !== "cancel" && plan.stage !== "cancelled") {
+          console.warn(`[ai-engine] close ignored for lead ${leadId}: the model closed the lead with no rule matched (step ${plan.stage})`)
+          rogueClose = true
+          continue
+        }
         await saveLeadStatus(input.status, input.reason)
         // Only claim the action slot when nothing more important has —
         // a status update must never displace a booking from the same turn.
@@ -1102,6 +1616,28 @@ What to do instead: Tell the lead what the system found RIGHT NOW. If there are 
         action = { type: "request_callback" }
       }
     }
+  }
+
+  // The model tried to turn the lead away on its own: its text is a goodbye
+  // that must not go out. The step's question replaces it (or, with no question
+  // for this step, the catch-all below writes a reply from the turn's plan).
+  if (rogueClose) responseText = plan?.ask?.question ?? ""
+
+  // The director's step does not allow times yet (a must-have or screening
+  // answer, or the zip, is still open; or this lead does not fit). An
+  // availability call or a booking from the model is dropped here and the
+  // step's question goes out instead (finishTurn adds it).
+  if (plan?.blockSlots) {
+    if (findSlotsToolId) {
+      console.log(`[ai-engine] availability call dropped for lead ${leadId}: step is ${plan.stage}`)
+      findSlotsToolId = null
+      responseText = ""
+    }
+    if (action?.type === "book_appointment") {
+      console.log(`[ai-engine] booking call dropped for lead ${leadId}: step is ${plan.stage}`)
+      action = undefined
+    }
+    if (!responseText && plan.ask) responseText = plan.ask.question
   }
 
   // If find_available_slots was called, discard any text Claude produced alongside it.
@@ -1143,7 +1679,11 @@ What to do instead: Tell the lead what the system found RIGHT NOW. If there are 
     // missing (after reading the form and the thread for answers the model
     // heard but did not save), no times are offered and the lead is asked
     // that question instead.
-    if (needsAddress && !isSalesConversation) {
+    // A lead who already has a visit on the calendar (they booked on the page's
+    // calendar, or a person booked them) is past this gate: they are asking to
+    // move it. Asking "Do you own the home?" in reply to "can we move it to
+    // Friday" was the result (simulation of the live page, 2026-12-14).
+    if (needsAddress && !isSalesConversation && !plan?.appointment) {
       const hold = await requiredAnswerHold(supabase, leadId, companyId, incomingMessage)
       if (hold) {
         console.log(`[ai-engine] availability held for lead ${leadId}, required answers missing: ${hold.missingKeys.join(", ")}${hold.escalate ? " (asked twice, handing to a person)" : ""}`)
@@ -1282,7 +1822,9 @@ What to do instead: Tell the lead what the system found RIGHT NOW. If there are 
           `THE MOMENT the lead picks one — "the first one", "2pm works", "yes to Wednesday" — call book_appointment in that SAME turn using the exact scheduled_at string. Do NOT ask for their email, a confirmation, or anything else before booking: a chosen time that isn't booked is a lost call. Ask for the email AFTER the booking is made, if at all.\n\n` +
           `IMPORTANT: You MUST include a plain-text SMS message in your response — never call a tool without also writing what you're sending.`
         : `${requestedNote}Open times for this lead's area:\n${slotLines}\n\n` +
-          `Offer exactly 2 of these, in one short message, as the ${copy.visit}. One short clause of context is fine ("${copy.crew} comes out, measures the rooms and goes over your options"). Use "to" for the window ("9 to 11am").\n\n` +
+          (copy.trade === "flooring"
+            ? `Offer exactly 2 of these in one short message: the two windows, each with its day, date and clock window, then ask which works better. Say nothing about what happens at the visit. Use "to" for the window ("9 to 11am"), no brackets.\n\n`
+            : `Offer exactly 2 of these, in one short message, as the ${copy.visit}. One short clause of context is fine ("${copy.crew} comes out, measures the rooms and goes over your options"). Use "to" for the window ("9 to 11am").\n\n`) +
           `Never name a person and never say who is coming. Say "${copy.crew}".\n` +
           `When the lead picks a time, do NOT book yet. First collect the full street address if it's missing. Then send the BOOKING RECAP (day and date, window, address) ending with a consent question ("Sounds good?"). ONLY after they reply with a clear yes do you call book_appointment with that slot's exact scheduled_at string. If they hesitate or want a change, adjust first. Never say "you're all set" until the booking call succeeds.\n\n` +
           `IMPORTANT: You MUST include a plain-text SMS message in your response — do not call any tool without also outputting the text you are sending to the lead.`
@@ -1343,6 +1885,19 @@ What to do instead: Tell the lead what the system found RIGHT NOW. If there are 
           `Do NOT say "let me check" — you already checked.`,
       }[slotsResult.reason] ?? `You already checked and found no availability (${why}). Be honest and direct about this. Do NOT say "let me check" or imply future checking.`
       : `You already checked and found no availability (${why}). Be direct about this.`
+
+      // A flooring lead that cannot be put on the calendar goes to the owner in
+      // fixed words (who calls and when), written by finishTurn from the reason
+      // marked here. No model call: nothing to invent.
+      if (plan && slotsResult.found === false && slotsResult.reason !== "job_not_offered") {
+        try {
+          const { markAttention } = await import("@/lib/attention")
+          await markAttention(supabase, leadId, { reason: slotsResult.reason === "no_zip_match" ? "out_of_area" : "calendar_full" })
+        } catch (err) {
+          console.error("[ai-engine] could not mark the hand-off reason:", err)
+        }
+        return { response: "", action: { type: "update_status", status: "needs_attention" } }
+      }
 
       const noSlotsReply = await anthropic.messages.create({
         model: "claude-sonnet-4-6",
@@ -1506,6 +2061,33 @@ What to do instead: Tell the lead what the system found RIGHT NOW. If there are 
       }
     }
 
+    // ── Every time in a time offer is a real one ──────────────────────────────
+    // The offer is written by the model from the lookup result, and when that
+    // call comes back empty two fallbacks write a reply WITHOUT the result in
+    // front of them. One of those told a lead "Wednesday between 9am and 12pm"
+    // when the real openings were Thursday 10 to 11am and 3 to 6pm (simulation,
+    // 2026-12-01). So the message is checked against the slots just looked up:
+    // if it is empty, names no time, or names a time that is not one of them,
+    // the offer is written here, in code, from the slots themselves.
+    //
+    // That holds for a message that IS an offer. A lead who has just picked one
+    // of the offered times gets the next step instead ("What's the full street
+    // address?"): the model re-checked the calendar and then asked for the
+    // address, the check saw no time in that message and overwrote it with the
+    // two windows again. One lead picked the same time four times and gave up
+    // (simulation, 2026-12-14). So a message that names no time is left alone
+    // when times were already on the table and it asks the lead something.
+    if (plan && slotsResult.found && slotsResult.slots.length > 0 && action?.type !== "book_appointment") {
+      const starts = slotsResult.slots.map((sl) => slotClockLabel(sl.isoStart, tz))
+      const windows = windowStartsIn(responseText)
+      const said = windows.length > 0 ? windows : clockTimesIn(responseText)
+      const nextStep = said.length === 0 && !!responseText && plan.stage === "scheduling" && asksSomething(responseText)
+      if (!nextStep && (!responseText || said.length === 0 || said.some((t) => !starts.includes(t)))) {
+        console.warn(`[ai-engine] time offer for lead ${leadId} did not match the real openings (said: ${said.join(", ") || "none"}); writing it from the slots`)
+        responseText = builtSlotOffer(slotsResult.slots, tz)
+      }
+    }
+
     // Strip meta-commentary for initial outreach (same as below)
     if (isInitialOutreach && responseText) {
       const firstLine = responseText.split("\n").find(l => l.trim().length > 0 && !l.startsWith("Note:") && !l.startsWith("**")) ?? responseText
@@ -1521,6 +2103,16 @@ What to do instead: Tell the lead what the system found RIGHT NOW. If there are 
   if (isInitialOutreach && responseText) {
     const firstLine = responseText.split("\n").find(l => l.trim().length > 0 && !l.startsWith("Note:") && !l.startsWith("**")) ?? responseText
     responseText = firstLine.replace(/^---+\s*/, "").replace(/\s*---+$/, "").trim()
+    // The first message always says it is an AI assistant. The prompt asks for
+    // it; one opener in the Dec 14 simulation came out "it's Mia with Superior
+    // Floor Care". When the words are missing they are put in here.
+    if (!isSalesConversation && !/\bAI\b/.test(responseText)) {
+      const agentName = String(agent?.agent_name ?? "").trim()
+      const named = agentName ? new RegExp(`\\b(${agentName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}),?\\s+(with|from|at|here with)\\b`, "i") : null
+      if (named && named.test(responseText)) responseText = responseText.replace(named, "$1, the AI assistant $2")
+      else responseText = `This is ${agentName || "the AI assistant"}${agentName ? ", the AI assistant" : ""} with ${company?.name ?? "the company"}. ${responseText.replace(/^(hi|hey|hello)[^.!?]*[.!?]\s*/i, "")}`
+      console.warn(`[ai-engine] opener for lead ${leadId} did not say it is an AI assistant; added`)
+    }
   }
 
   // If Claude used a tool and needs to continue to get the text response,
@@ -1611,6 +2203,11 @@ What to do instead: Tell the lead what the system found RIGHT NOW. If there are 
           action = { type: "book_appointment", ...input }
         }
       }
+    }
+
+    if (plan?.blockSlots) {
+      findSlotsToolId = null
+      if (action?.type === "book_appointment") action = undefined
     }
 
     // Availability requested on the granted turn → run the full slots flow on
@@ -1896,7 +2493,7 @@ const INTERNAL_POLICY_LEAK = new RegExp(
 
 /** Phrases that only ever appear when the model narrates its own plumbing. */
 const LEAKED_REASONING =
-  /\b(available slots?|returned results?|book_appointment|find_available_slots|update_lead_details|I should not book|I need to book|I had offered|the returned)\b/i
+  /\b(available slots?|returned results?|book_appointment|find_available_slots|update_lead_details|update_lead_status|I should not book|I need to book|I had offered|the returned|lead status|lead file|(required|qualifying) questions?|need to (update|save|call) the)\b/i
 
 /** Every clock time named in a message, normalised to "9:00 am" / "2:30 pm". */
 function clockTimesIn(text: string): string[] {
@@ -2046,10 +2643,20 @@ export async function buildConsentRecap(
 ): Promise<string> {
   const { data: lead } = await supabase
     .from("leads")
-    .select("first_name, address, zip, selected_slots, job_type, metadata, timezone")
+    .select("first_name, address, zip, selected_slots, job_type, metadata, timezone, status")
     .eq("id", leadId).maybeSingle()
   const slots = Object.values((lead?.selected_slots ?? {}) as Record<string, { iso?: string }>)
     .map((s) => s.iso).filter(Boolean) as string[]
+
+  // No times were ever offered, so "which of the times I offered" would be
+  // nonsense (simulation: sent to an out-of-area lead who had just been handed
+  // to a person). Say what is true for where this lead stands instead.
+  if (slots.length === 0) {
+    const who = (lead?.first_name as string | null)?.trim()
+    if (lead?.status === "needs_attention") return `Thanks${who ? `, ${who}` : ""}. Someone from our team will be in touch with you directly.`
+    const next = await planTurn(supabase, leadId, companyId, "", { skipRead: true }).catch(() => null)
+    return `Nothing is booked yet${who ? `, ${who}` : ""}. ${next?.ask?.question ?? "Want me to find you a time for the measure?"}`
+  }
 
   // Pick the slot that was actually talked about. The day alone is not enough:
   // a Friday with three open windows recapped the first one (9 to 11) when the
@@ -2152,7 +2759,91 @@ async function flagCallRequestForOffice(
   } catch { /* flagging is best-effort; the reply itself is already honest */ }
 }
 
+/**
+ * The English text behind a reply that was translated for the lead. The code
+ * guards (recap consent, the name backstop) read the assistant's last message
+ * with English patterns, so they are given the text as it was written.
+ */
+function englishSource(metadata: unknown, body: string): string {
+  const t = ((metadata ?? {}) as { translated?: { en?: string; sent?: string } }).translated
+  return t?.en && t.sent === body ? t.en : body
+}
+
+/**
+ * A lead who writes in another language is answered in it. The assistant and
+ * every guard work in English; the finished reply is translated here, last, so
+ * the message that is stored is the message that is sent.
+ */
+async function localizeReply(
+  supabase: ReturnType<typeof createServiceRoleClient>,
+  leadId: string,
+  companyId: string,
+  result: EngineResult
+): Promise<EngineResult> {
+  if (!result.response || result.silent) return result
+  const { data: lead } = await supabase.from("leads").select("metadata").eq("id", leadId).maybeSingle()
+  const meta = ((lead?.metadata ?? {}) as Record<string, unknown>) ?? {}
+  const language = typeof meta.language === "string" ? meta.language.trim() : ""
+  if (!language || /^english$/i.test(language)) return result
+  const res = await anthropic.messages.create({
+    model: "claude-haiku-4-5-20251001",
+    max_tokens: 400,
+    messages: [{
+      role: "user",
+      content: `Translate this text message from a flooring company's assistant into ${language}, the way a friendly local business would text a customer. Translate day and month names, and make sure a part of the day can never be read as a day: in Spanish "morning" is "por la mañana" or "en la mañana", never a bare "mañana". Keep people's names, street addresses, clock times and numbers exactly as they are. Keep it one short message, plain text, no dashes used as punctuation, no asterisks. If it is already in ${language}, return it unchanged. Output only the message.\n\nMessage:\n${result.response}`,
+    }],
+  })
+  logUsage({ site: "sms-translate", companyId, leadId, model: "claude-haiku-4-5-20251001", usage: res.usage })
+  const translated = res.content.filter((b) => b.type === "text").map((b) => (b as { text: string }).text).join("").trim()
+  if (!translated) return result
+  if (result.outboundConversationId) {
+    await supabase.from("conversations").update({ body: translated }).eq("id", result.outboundConversationId)
+  }
+  const { data: freshRow } = await supabase.from("leads").select("metadata").eq("id", leadId).maybeSingle()
+  await supabase.from("leads")
+    .update({ metadata: { ...(((freshRow?.metadata ?? {}) as Record<string, unknown>) ?? {}), translated: { en: result.response, sent: translated } } })
+    .eq("id", leadId)
+  return { ...result, response: translated }
+}
+
+/**
+ * One inbound message (or one proactive touch) through the whole engine: the
+ * turn, its guards, the booking or status change, and what follows from it.
+ * The two things every channel needs after the turn happen here, once:
+ *   - a lead handed to the owner triggers the owner's text and email (the
+ *     channels used to each send their own, some without the reason)
+ *   - a lead who writes in another language gets the reply in that language
+ */
 export async function processAndSave(
+  leadId: string,
+  companyId: string,
+  incomingMessage: string | null,
+  incomingTwilioSid?: string,
+  followUpAngle?: string,
+  channel: "sms" | "messenger" = "sms"
+): Promise<EngineResult> {
+  let result = await processAndSaveCore(leadId, companyId, incomingMessage, incomingTwilioSid, followUpAngle, channel)
+  const supabase = createServiceRoleClient()
+  if (result.action?.type === "update_status" && result.action.status === "needs_attention") {
+    try {
+      const { data: l } = await supabase.from("leads").select("first_name, last_name, phone").eq("id", leadId).maybeSingle()
+      const { notifyNeedsAttention } = await import("@/lib/notifications")
+      const { isPlaceholderPhone } = await import("@/lib/twilio")
+      const phone = typeof l?.phone === "string" && !isPlaceholderPhone(l.phone) ? l.phone : ""
+      await notifyNeedsAttention(companyId, `${l?.first_name ?? ""} ${l?.last_name ?? ""}`.trim(), phone, leadId)
+    } catch (err) {
+      console.error("[ai-engine] owner hand-off alert failed (the cron sweep will send it):", err)
+    }
+  }
+  try {
+    result = await localizeReply(supabase, leadId, companyId, result)
+  } catch (err) {
+    console.error("[ai-engine] translating the reply failed, sending it in English:", err)
+  }
+  return result
+}
+
+async function processAndSaveCore(
   leadId: string,
   companyId: string,
   incomingMessage: string | null,
@@ -2515,13 +3206,30 @@ export async function processAndSave(
             (freshLead?.timezone as string | null) ?? zipToTimeZone(bookZip) ?? "America/New_York"
           const { data: recentRows } = await supabase
             .from("conversations")
-            .select("body")
+            .select("id, direction, body")
             .eq("lead_id", leadId)
             .order("created_at", { ascending: false })
             .limit(6)
           const texts = [result.response ?? "", ...(recentRows ?? []).map((r) => (r.body as string) ?? "")]
 
-          const agreed = resolveAgreedSlot(offeredIsos, bookMs, agreeTz, texts)
+          let agreed = resolveAgreedSlot(offeredIsos, bookMs, agreeTz, texts)
+          // A plain yes to a recap is a yes to the window the recap named. The
+          // model's own timestamp can be a real offered slot and still the wrong
+          // one (see the recap-consent note in runConversation), so when the two
+          // disagree the recap wins.
+          const saidYes = !!incomingMessage &&
+            /^(yes|yea|yeah|yep|yup|ya|sure|ok|okay|k|correct|right|perfect|great|sounds good|sounds great|that works|works|looks good|good|go ahead|book it|do it|confirmed|confirm)\b/i.test(incomingMessage.trim()) &&
+            !/\?|\b(but|actually|instead|different|another|earlier|later|not|n't|can we|could we|wait|wrong|cancel|hold off)\b/i.test(incomingMessage)
+          const priorRecap = ((recentRows ?? []) as Array<{ id: string; direction: string; body: string }>)
+            .find((r) => r.direction === "outbound" && r.id !== outboundConversationId &&
+              /\b(sounds good|does that work|work for you|is that right|all correct)\b[^?]*\?/i.test(r.body ?? ""))
+          if (saidYes && priorRecap) {
+            const fromRecap = resolveAgreedSlot(offeredIsos, NaN, agreeTz, [priorRecap.body])
+            if (fromRecap && fromRecap.iso !== agreed?.iso) {
+              console.warn(`[ai-engine] agreed-time: model sent ${scheduled_at}, the recap the lead said yes to names ${fromRecap.iso}; using the recap`)
+              agreed = { iso: fromRecap.iso, how: "thread-text" }
+            }
+          }
           if (!agreed) {
             return await refuseBooking(
               "Almost there — which of the times I offered works best for you? I'll lock it in right away.",
@@ -2570,7 +3278,11 @@ export async function processAndSave(
       // said plainly matches what the company does not book. Checked here, in
       // code, whatever the model decided. Sales calls and no-travel bookings are
       // exempt, exactly like the address rule below.
-      if (!salesBooking && needsTravel) {
+      // Moving a visit that already exists is not a new booking: no gate.
+      const { count: alreadyVisiting } = await supabase
+        .from("appointments").select("*", { count: "exact", head: true })
+        .eq("lead_id", leadId).eq("status", "scheduled").gte("scheduled_at", new Date().toISOString())
+      if (!salesBooking && needsTravel && (alreadyVisiting ?? 0) === 0) {
         const hold = await requiredAnswerHold(supabase, leadId, companyId, incomingMessage)
         if (hold) {
           console.warn(`[ai-engine] booking held for lead ${leadId}, required answers missing: ${hold.missingKeys.join(", ")}${hold.escalate ? " (asked twice, handing to a person)" : ""}`)
@@ -3042,10 +3754,30 @@ export async function processAndSave(
         }).eq("id", target.id)
       }
 
+      // Offered times die with the visit: a later "can we set a new one" starts
+      // from a fresh lookup. A lead the same turn closed (went with someone
+      // else) stays closed.
       await supabase
         .from("leads")
-        .update({ status: "active_conversation", last_message_at: new Date().toISOString() })
+        .update({ status: "active_conversation", selected_slots: null, last_message_at: new Date().toISOString() })
         .eq("id", leadId)
+        .not("status", "in", "(lost,closed_lost)")
+      await supabase.from("leads").update({ selected_slots: null }).eq("id", leadId)
+
+      // The owner planned their day around this visit.
+      try {
+        const { data: gone } = await supabase.from("appointments").select("scheduled_at").eq("id", target.id).maybeSingle()
+        const { data: who } = await supabase.from("leads").select("first_name, last_name").eq("id", leadId).maybeSingle()
+        const { data: zone } = await supabase.from("ai_agent_config").select("timezone").eq("company_id", companyId).maybeSingle()
+        const { notifyOwner } = await import("@/lib/notifications")
+        const whenWas = gone?.scheduled_at
+          ? new Date(gone.scheduled_at as string).toLocaleString("en-US", { timeZone: (zone?.timezone as string | null) ?? "America/New_York", weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })
+          : "their visit"
+        const base = (process.env.NEXT_PUBLIC_APP_URL ?? "https://fieldbuiltai.com").replace(/\/$/, "")
+        await notifyOwner(companyId, `Estimate cancelled by the lead: ${`${who?.first_name ?? ""} ${who?.last_name ?? ""}`.trim() || "A lead"}, was ${whenWas}.${reason ? ` Reason: ${String(reason).slice(0, 120)}.` : ""} ${base}/leads/${leadId}`)
+      } catch (err) {
+        console.error("[ai-engine] cancel notice to the owner failed:", err)
+      }
 
     } else if (result.action.type === "reschedule_appointment") {
       const { appointment_id, new_scheduled_at } = result.action
@@ -3731,6 +4463,7 @@ export function inferJobType(notes: string): string | null {
   const n = notes.toLowerCase()
   if (/commercial|office|retail|storefront/.test(n))                          return "commercial_flooring"
   if (/refinish|sand(ing)? (and|&) (refinish|finish)|resurface/.test(n))      return "refinishing"
+  if (/\brepair|squeak|warped|buckl|loose boards?|fix (a|the|my|some)\b/.test(n)) return "repair"
   if (/stair|tread|riser|runner/.test(n))                                     return "stairs"
   if (/whole.(home|house)|entire (home|house)|all (the )?(rooms|floors)/.test(n)) return "whole_home"
   if (/engineered/.test(n))                                                   return "engineered_hardwood"
