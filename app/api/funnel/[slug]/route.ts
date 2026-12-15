@@ -32,8 +32,21 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
     return NextResponse.json({ error: "Bad request" }, { status: 400 })
   }
 
-  // Honeypot: a field people never see. Bots fill it; answer as if it worked.
-  if (clean(body.company_website)) return NextResponse.json({ ok: true })
+  // Honeypot: a field people never see. A filled one alone is not proof of a
+  // bot: browser autofill once filled it for a real person, who saw the
+  // thank-you page while the lead was silently dropped (Dec 15, 2026). So it
+  // takes the trap AND a submit faster than a person can get through the quiz
+  // (or no timing at all, which only a script that skipped the page sends).
+  const elapsed = Number(body.elapsed_ms)
+  const tooFast = !Number.isFinite(elapsed) || elapsed < 4000
+  if (clean(body.company_website)) {
+    const phoneTail = clean(body.phone, 30).replace(/\D/g, "").slice(-4)
+    if (tooFast) {
+      console.warn(`[funnel ${slug}] dropped as a bot: honeypot filled, submitted after ${Number.isFinite(elapsed) ? `${elapsed} ms` : "no timing"} (phone …${phoneTail})`)
+      return NextResponse.json({ ok: true })
+    }
+    console.warn(`[funnel ${slug}] honeypot filled but submitted after ${Math.round(elapsed / 1000)} s: kept as a person (phone …${phoneTail})`)
+  }
 
   const firstName = clean(body.first_name, 60)
   const digits = clean(body.phone, 30).replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "")

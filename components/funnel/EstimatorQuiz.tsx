@@ -34,6 +34,11 @@ export function EstimatorQuiz({ funnel, serviceZips }: { funnel: FunnelConfig; s
   const [phone, setPhone] = useState("")
   const [email, setEmail] = useState("")
   const [trap, setTrap] = useState("")
+  // When the page opened: a person needs seconds to get through the quiz, a bot does not.
+  const openedAt = useRef(0)
+  useEffect(() => {
+    openedAt.current = Date.now()
+  }, [])
   const [sending, setSending] = useState(false)
   const [error, setError] = useState("")
   const headingRef = useRef<HTMLHeadingElement>(null)
@@ -139,6 +144,7 @@ export function EstimatorQuiz({ funnel, serviceZips }: { funnel: FunnelConfig; s
           consent: true,
           utm,
           company_website: trap,
+          elapsed_ms: openedAt.current ? Date.now() - openedAt.current : undefined,
           meta: { event_id: eventId, test_event_code: qs.get("test_event_code") || undefined, ...metaCookies() },
         }),
       })
@@ -369,11 +375,24 @@ export function EstimatorQuiz({ funnel, serviceZips }: { funnel: FunnelConfig; s
                   className="h-[52px] w-full rounded-[6px] border border-[rgba(36,24,17,0.25)] px-4 text-[17px]"
                 />
               </Field>
-              {/* Honeypot, hidden from people and screen readers. */}
+              {/* Honeypot, hidden from people and screen readers. Labelled and named
+                  so no browser or password manager autofills it: it used to read
+                  "Company website", which Chrome filled from the visitor's saved
+                  profile, and a real test submission was dropped as a bot
+                  (Dec 15, 2026). */}
               <div aria-hidden className="absolute -left-[9999px] h-px w-px overflow-hidden">
                 <label>
-                  Company website
-                  <input tabIndex={-1} autoComplete="off" value={trap} onChange={(e) => setTrap(e.target.value)} />
+                  Leave this empty
+                  <input
+                    tabIndex={-1}
+                    name="hp_x9"
+                    autoComplete="off"
+                    data-lpignore="true"
+                    data-1p-ignore="true"
+                    data-form-type="other"
+                    value={trap}
+                    onChange={(e) => setTrap(e.target.value)}
+                  />
                 </label>
               </div>
             </div>
