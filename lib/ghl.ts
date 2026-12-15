@@ -128,7 +128,15 @@ export async function resolveGhlContact(
     } catch { /* fall through to create */ }
   }
 
-  try {
+  // Create. A location that does not allow duplicate contacts refuses a new
+  // contact whose phone OR email already exists (400, meta.contactId,
+  // meta.matchingField). That refusal used to be swallowed: the lead got no
+  // contact, GHL never sent, and the homeowner never got a first text
+  // (Dec 15, 2026, a test lead whose email was on an older test contact).
+  //   - same phone: that contact IS this person, so it is used
+  //   - same email only: never borrowed, because texts to it would go to
+  //     that contact's phone. The contact is created without the email.
+  const create = async (withEmail: boolean) => {
     const res = await fetch(`${GHL_BASE}/contacts/`, {
       method: "POST",
       headers: headers(conn, "2021-07-28"),
@@ -137,12 +145,33 @@ export async function resolveGhlContact(
         firstName: lead.first_name ?? undefined,
         lastName: lead.last_name ?? undefined,
         phone: lead.phone,
-        email: lead.email ?? undefined,
+        email: withEmail ? lead.email ?? undefined : undefined,
         tags: conn.contact_tag ? [conn.contact_tag] : undefined,
       }),
     })
     const json = await res.json().catch(() => ({}))
-    return json?.contact?.id ?? null
+    return { ok: res.ok, status: res.status, json }
+  }
+  try {
+    let r = await create(!!lead.email)
+    for (let attempt = 0; attempt < 2 && !r.ok; attempt++) {
+      const dup = r.json?.meta as { contactId?: string; matchingField?: string } | undefined
+      if (dup?.contactId && dup.matchingField === "phone") {
+        if (conn.contact_tag) await addGhlContactTags(conn, dup.contactId, [conn.contact_tag])
+        return dup.contactId
+      }
+      if (dup?.contactId && dup.matchingField === "email") {
+        console.warn("[ghl] a contact with this email already exists; creating this lead's contact without the email")
+        r = await create(false)
+        continue
+      }
+      break
+    }
+    if (!r.ok || !r.json?.contact?.id) {
+      console.error("[ghl] contact create failed", r.status, JSON.stringify(r.json).slice(0, 300))
+      return null
+    }
+    return r.json.contact.id as string
   } catch (err) {
     console.error("[ghl] contact create failed:", err)
     return null

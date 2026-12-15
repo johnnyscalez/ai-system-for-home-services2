@@ -244,17 +244,24 @@ async function handleLead(req: NextRequest, body: Record<string, unknown>) {
   }
 
   // Redelivery guard: Zapier, Make and most form tools retry slow responses.
-  // Once a lead has any outbound message, a re-delivered payload never
-  // triggers a second opener.
+  // Once a lead has an outbound message that went out, a re-delivered payload
+  // never triggers a second opener. An opener that FAILED to send does not
+  // count: the homeowner never got it, so submitting again tries again.
   {
     const { count: outboundCount } = await supabase
       .from("conversations")
       .select("*", { count: "exact", head: true })
       .eq("lead_id", leadId)
       .eq("direction", "outbound")
+      .or("delivery_status.is.null,delivery_status.neq.failed")
     if ((outboundCount ?? 0) > 0) {
       return json({ ok: true, lead_id: leadId, deduped: true, mapped })
     }
+    // Trying again after a failed opener: the failed text never reached them,
+    // so it leaves the thread. Otherwise the assistant reads it as already
+    // said and writes a follow-up instead of an introduction.
+    await supabase.from("conversations").delete()
+      .eq("lead_id", leadId).eq("direction", "outbound").eq("delivery_status", "failed")
   }
 
   const { data: phoneNumber } = await supabase
