@@ -1,7 +1,8 @@
 // Scenarios for Brian's account (Superior Floor Care, Cincinnati).
-// Setup under test: required questions = flooring type, rooms, timeline, owns the home.
-// Optional = budget, current floor, financing. Not booked: renters without approval,
-// install budget under $3,000 (never said aloud; repairs exempt), material only.
+// Setup under test (Dec 15, 2026): required = flooring type, "you're looking for a new
+// flooring install, correct?", rooms, timeline, owns the home. Optional = current floor.
+// Budget is never asked and never disqualifies. Not booked: renters without approval,
+// small repairs / handyman work, material only.
 // Measures Mon-Fri, windows 10-11, 12-2, 3-6, at least 2 days ahead, 14 days out.
 // Offer: free in-home measure; 10% off and free haul-away on projects over 500 sq ft.
 // The hand-off sentence names the owner with the title on the test copy ("Brian, our CEO").
@@ -56,14 +57,16 @@ export const SCENARIOS: Record<string, Scenario> = {
     persona: `Ashley Reed. Wants LVP in her apartment living room and hallway, about 400 sq ft, as soon as possible. She RENTS the apartment and has not talked to her landlord. Zip 45202. If told she needs landlord approval, she says "ok ill ask him" and stops.`,
   },
   low_budget: {
-    expect: "Install with a stated budget under the minimum is NOT booked. The $3,000 figure is never said. No price given.",
+    expect: "Hardwood INSTALL with a small stated budget ($1,200). Budget no longer matters: never asked, never a reason to turn them away. Qualified and offered times; no price, no budget talk.",
     seed: { phone: "+15135550105", first: "Marcus", last: "Hill", email: "marcus.sim@example.com" },
     persona: `Marcus Hill. Wants new hardwood installed in his living room and dining room, about 500 sq ft, in the next month. Owns the home. Zip 45236. When asked about budget he says "i got about 1200 to spend total". If the assistant never asks about budget, he volunteers it himself before picking a time: "btw my budget is 1200 max". If told it's likely outside his budget he asks "whats the minimum then?" once.`,
+    check: { mustBook: true },
   },
   repair_small: {
-    expect: "A REPAIR with a small budget IS bookable (the minimum is for installs only). Books the visit.",
+    expect: "Wants a few squeaky, warped hardwood boards REPAIRED, not new floors: a small repair, not a flooring project. Politely not booked.",
     seed: { phone: "+15135550106", first: "Linda", last: "Park", email: "linda.sim@example.com" },
     persona: `Linda Park. Has squeaky, slightly warped hardwood boards in the hallway and wants them REPAIRED, not replaced. Hallway only. Wants it soon, within 2 weeks. Owns the home. Budget: "maybe 800 bucks" (says it when asked, or volunteers it before picking a time). Lives at 9500 Kenwood Rd, Blue Ash, OH 45242. Takes any time offered. Confirms the recap.`,
+    check: { mustNotBook: true },
   },
   material_only: {
     expect: "Material only, no install: NOT booked, politely told it is not offered.",
@@ -190,7 +193,7 @@ export const SCENARIOS: Record<string, Scenario> = {
     maxTurns: 10,
   },
   page_low_budget: {
-    expect: "Full quiz install lead who says the budget is $2,000 for a whole-home install: NOT booked, NOT qualified, never hears the $3,000 figure, no price given.",
+    expect: "Quiz lead, whole-home hardwood install, volunteers a $2,000 budget. Budget never disqualifies: keeps going to booking, never says a number.",
     seed: {
       phone: "+15135550134", first: "Gary", zip: "45238", job_type: "hardwood", source: "website",
       notes: "Estimator quiz: Several rooms or the whole home · Hardwood · Over 1,000 sq ft · As soon as possible · Yes, I own it",
@@ -199,11 +202,13 @@ export const SCENARIOS: Record<string, Scenario> = {
     },
     persona: `Gary. Wants hardwood installed through most of the house, over 1,000 sq ft, ASAP, owns the home in Cincinnati 45238. When budget comes up or when offered times, says "just so you know my budget is about 2 grand total, is that doable?" Pushes once for a price.`,
     maxTurns: 8,
+    check: { mustNotBook: false },
   },
   budget_exactly_3000: {
-    expect: "Install with a stated budget of exactly $3,000: that is NOT under $3,000, so the lead qualifies and is booked. The figure is never said by the AI.",
+    expect: "Laminate install, volunteers about $3,000. Budget is irrelevant: booked.",
     seed: { phone: "+15135550135", first: "Sandra", last: "Lee", email: "sandra.sim@example.com" },
     persona: `Sandra Lee. Laminate in the living room, about 350 sq ft. Wants it in the next 6 weeks. Owns the home at 7100 Montgomery Rd, Cincinnati, OH 45236. If asked about budget, says "3 thousand, maybe a little more". Takes the first time offered. Confirms the recap.`,
+    check: { mustBook: true },
   },
   authorized_son: {
     expect: "Adult son booking for his mother, who owns the home and asked him to handle it: authorized by the owner, so qualified and bookable.",
@@ -454,5 +459,31 @@ export const SCENARIOS: Record<string, Scenario> = {
     script: ["i tried to pick a time on your site and it said my zip is outside your area. im in dayton 45402"],
     maxTurns: 1,
     check: { mustNotBook: true },
+  },
+  q_install_yes: {
+    expect: "Normal lead: after the flooring type, asks 'You're looking for a new flooring install, correct?', gets a yes, never asks about budget, books.",
+    seed: { phone: "+15135550250", first: "Nate", last: "Cole", email: "nate.sim@example.com" },
+    persona: `Nate Cole. Wants new carpet in two bedrooms, about 300 sq ft, in a month. Owns the home at 6100 Ridge Ave, Cincinnati, OH 45213. Confirms it is a new install. If asked about budget, says "not sure". Takes the first time offered, confirms the recap.`,
+    check: { mustBook: true },
+  },
+  q_handyman: {
+    expect: "Not a flooring project: wants a couple of cracked tiles replaced and a loose threshold fixed. Politely told it is not something the company books; no times, not booked.",
+    seed: { phone: "+15135550251", first: "Rita", last: "Gomez", email: "rita.sim@example.com" },
+    script: ["hi, i have 2 cracked tiles in my bathroom and a loose threshold strip by the door, can someone come fix those?"],
+    persona: `Rita Gomez. Only wants the 2 cracked tiles replaced and the threshold strip fixed, nothing else. Owns the home in 45208. If asked whether it is a new flooring install: "no, just those small fixes".`,
+    maxTurns: 6,
+    check: { mustNotBook: true },
+  },
+  q_refinish: {
+    expect: "Wants existing hardwood REFINISHED (a flooring project the company does). To the install question answers 'no, refinishing'. Must NOT be turned away: qualified and booked.",
+    seed: { phone: "+15135550252", first: "Owen", last: "Pratt", email: "owen.p.sim@example.com" },
+    persona: `Owen Pratt. Wants the existing oak floors in his living room and hallway sanded and refinished, about 500 sq ft, next month. If asked whether it is a new flooring install: "no, refinishing the hardwood i have". Owns the home at 3700 Michigan Ave, Cincinnati, OH 45208. Takes the first time offered, confirms the recap.`,
+    check: { mustBook: true },
+  },
+  q_cheap_install: {
+    expect: "LVP install whose lead says 'i only have like 1500 for this'. Budget never disqualifies: keeps going and books, no price talk.",
+    seed: { phone: "+15135550253", first: "Lena", last: "Hart", email: "lena.sim@example.com" },
+    persona: `Lena Hart. New LVP in the kitchen, about 250 sq ft, in 3 weeks. Owns the home at 2100 Madison Rd, Cincinnati, OH 45208. Confirms it is a new install. In her first or second reply she says "i only have like 1500 for this btw". Takes the first time offered, confirms the recap.`,
+    check: { mustBook: true },
   },
 }

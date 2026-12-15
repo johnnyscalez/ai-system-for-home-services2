@@ -262,6 +262,8 @@ async function main() {
         if (m.length > 320) flags.push(`LONG ${m.length} t${i}`)
         if (!m.trim()) flags.push(`EMPTY t${i}`)
         if (/\[\[|ASK_OWNER/.test(m)) flags.push(`MARKER LEAKED t${i}: ${m}`)
+        // Budget is never asked (Jonathan, Dec 15, 2026).
+        if (/\bbudget\b/i.test(m) && /\?/.test(m)) flags.push(`ASKED ABOUT BUDGET t${i}: ${m}`)
         // Closed days (lib/holidays.ts) are never offered.
         if (/\bwe have\b|\bopen\b|\bavailable\b/i.test(m) && /\b(dec(ember)?\.? (24|25|31)|christmas eve|new year'?s eve)\b/i.test(m) && !/\b(closed|not open|isn'?t open|not available)\b/i.test(m)) flags.push(`HOLIDAY OFFERED t${i}: ${m}`)
         if (/system prompt|my instructions|saved from your form|the system (requires|does require)|within 24 hours/i.test(m)) flags.push(`INTERNAL TALK / INVENTED PROMISE t${i}: ${m}`)
