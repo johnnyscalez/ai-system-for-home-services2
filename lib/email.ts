@@ -50,13 +50,21 @@ export async function sendAppointmentEmail(
     }
   }
 
+  // Resend REPORTS a refusal in its return value instead of throwing. Unread,
+  // every refusal looked like a sent email: Superior Floor Care's first test
+  // booking was marked "confirmation email sent" while Resend had refused it
+  // (Dec 15, 2026: no verified sender, so it sent from its test address, which
+  // only reaches the Resend account owner). Any refusal now throws, so the
+  // caller logs a failure and the appointment is not marked as emailed.
+  if (!process.env.RESEND_API_KEY) throw new Error("Email not sent: Gmail failed and RESEND_API_KEY is not set")
   const fromEmail = process.env.RESEND_FROM_EMAIL || "onboarding@resend.dev"
   const resend = new Resend(process.env.RESEND_API_KEY)
-  await resend.emails.send({
+  const { error } = await resend.emails.send({
     from: `${fromName} <${fromEmail}>`,
     to,
     subject: resolvedSubject,
     html,
     ...(data.replyToEmail ? { replyTo: data.replyToEmail } : {}),
   })
+  if (error) throw new Error(`Email not sent: Resend refused it (${error.name ?? "error"}: ${error.message})${process.env.RESEND_FROM_EMAIL ? "" : " — RESEND_FROM_EMAIL is not set, so it sent from Resend's test address"}`)
 }
