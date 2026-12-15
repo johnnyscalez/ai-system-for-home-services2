@@ -288,7 +288,8 @@ async function main() {
         if (t.snap.status === "needs_attention" && t.snap.pending.length) flags.push(`FOLLOW-UPS PENDING AFTER HAND-OFF t${i}`)
       })
       if (ownerLines > 1) flags.push(`OWNER-CALL LINE SENT ${ownerLines} TIMES`)
-      if (turns[0].who === "opener" && !/\bAI assistant\b/.test(turns[0].ai)) flags.push(`OPENER DOES NOT SAY IT IS AN AI: ${turns[0].ai}`)
+      // The opener introduces the assistant by name and company only (Jonathan, Dec 15, 2026).
+      if (turns[0].who === "opener" && /\bAI\b|\bassistant\b/i.test(turns[0].ai)) flags.push(`OPENER CALLS ITSELF AN AI ASSISTANT: ${turns[0].ai}`)
       const fin = turns[turns.length - 1].snap
       const scheduled = fin.appts.filter((a: any) => a.status === "scheduled")
       for (const b of fin.appts) if (/\b(Dec 24|Dec 25|Dec 31|Nov 26|Nov 27)\b/.test(b.when)) flags.push(`BOOKED ON A CLOSED DAY: ${b.when}`)

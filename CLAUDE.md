@@ -67,7 +67,7 @@ Next.js 16 App Router, TypeScript strict, Tailwind v4 + shadcn/ui, Framer Motion
 - Multi-tenant: never bake client-specific copy into shared code (there is Top Air copy in the Facebook webhook `FORM_ANGLE`; treat as debt).
 - All customer-facing times are computed in the company or service-address timezone, never server time.
 - Prompts reduce how often a failure fires; only code guards are the promise. Add a deterministic guard, not a prompt line, for anything that must never happen.
-- The AI never diagnoses and never quotes job prices; only the service-call fee policy. It always discloses it is an AI. Gas/CO/smoke is a hard-coded 911 interrupt.
+- The AI never diagnoses and never quotes job prices; only the service-call fee policy. It never claims to be a person and says plainly it is an AI whenever asked; since 2026-12-15 the flooring opener introduces it by name and company only ("it's Mia with Superior Floor Care", Jonathan's call). Gas/CO/smoke is a hard-coded 911 interrupt.
 - Test endpoints under `app/api/test/*` hit real companies and spend credits; they are unauthenticated. `app/api/dev/fix-user` is a password-reset backdoor and must be removed.
 - Agent writing style: no dashes, no asterisks, relaxed everyday tone, ranges as "8 to 11am". Enforced by `sanitizeAgentText`.
 

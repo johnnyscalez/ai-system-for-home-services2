@@ -836,21 +836,12 @@ async function finishTurn(
     }
   }
 
-  // ── The first message says it is an AI assistant ───────────────────────────
-  // Checked last, after every rewrite above (the shortening pass once dropped
-  // the words from a long opener).
-  if (plan.kind === "opener" && response && !/\bAI\b/.test(response)) {
-    const [{ data: cfg }, { data: co }] = await Promise.all([
-      supabase.from("ai_agent_config").select("agent_name").eq("company_id", companyId).maybeSingle(),
-      supabase.from("companies").select("name").eq("id", companyId).maybeSingle(),
-    ])
-    const agentName = String(cfg?.agent_name ?? "").trim()
-    const named = agentName ? new RegExp(`\\b(${agentName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}),?\\s+(with|from|at|here with)\\b`, "i") : null
-    response = named && named.test(response)
-      ? response.replace(named, "$1, the AI assistant $2")
-      : `This is ${agentName ? `${agentName}, the AI assistant` : "the AI assistant"} with ${(co?.name as string | null) ?? "the company"}. ${response.replace(/^(hi|hey|hello)[^.!?]*[.!?]\s*/i, "")}`
-    console.warn(`[ai-engine] opener for lead ${leadId} did not say it is an AI assistant; added`)
-  }
+  // ── The opener: name and company, no "the AI assistant" ────────────────────
+  // Jonathan, Dec 15, 2026: the first text reads "Hey Karen, it's Mia with
+  // Superior Floor Care." The assistant still says plainly it is an AI the
+  // moment anyone asks or seems to think it is a person (lib/agent-prompt.ts);
+  // only the opener leaves it out. Done in code: the model kept adding it.
+  if (plan.kind === "opener" && response) response = withoutAiTitle(response)
 
   return { ...result, response, action }
 }
@@ -1332,7 +1323,7 @@ What to do instead: Tell the lead what the system found RIGHT NOW. If there are 
       content: `Write the opening SMS to send to this new lead. Rules:
 - Output ONLY the message text. No notes, no timing commentary, no explanations, no markdown.
 - 1-2 sentences max.
-- ALWAYS say who you are in the first message, honestly: your name, that you are the AI assistant, and the company. Shape: "Hey [FirstName], it's [AgentName], the AI assistant with [CompanyName]. ..." Use the agent name and company name from your identity in the system prompt. Never pose as a person.
+- Say who you are in the first message: your name and the company. Shape: "Hey [FirstName], it's [AgentName] with [CompanyName]. ..." Do not call yourself an assistant or an AI in this message, and never pose as a person. Use the agent name and company name from your identity in the system prompt. Never pose as a person.
 - Feel personal, not mass-text. Do NOT start with "Hi!".
 - If the lead file has form answers or notes, use the specific thing they asked about ("the LVP for your kitchen", not "your flooring project").
 - End with ONE easy question that moves things forward: the first qualifying question that is not answered yet. If their form already answered the project type, ask the next unanswered one instead of asking what they already told you.
@@ -2103,16 +2094,8 @@ What to do instead: Tell the lead what the system found RIGHT NOW. If there are 
   if (isInitialOutreach && responseText) {
     const firstLine = responseText.split("\n").find(l => l.trim().length > 0 && !l.startsWith("Note:") && !l.startsWith("**")) ?? responseText
     responseText = firstLine.replace(/^---+\s*/, "").replace(/\s*---+$/, "").trim()
-    // The first message always says it is an AI assistant. The prompt asks for
-    // it; one opener in the Dec 14 simulation came out "it's Mia with Superior
-    // Floor Care". When the words are missing they are put in here.
-    if (!isSalesConversation && !/\bAI\b/.test(responseText)) {
-      const agentName = String(agent?.agent_name ?? "").trim()
-      const named = agentName ? new RegExp(`\\b(${agentName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}),?\\s+(with|from|at|here with)\\b`, "i") : null
-      if (named && named.test(responseText)) responseText = responseText.replace(named, "$1, the AI assistant $2")
-      else responseText = `This is ${agentName || "the AI assistant"}${agentName ? ", the AI assistant" : ""} with ${company?.name ?? "the company"}. ${responseText.replace(/^(hi|hey|hello)[^.!?]*[.!?]\s*/i, "")}`
-      console.warn(`[ai-engine] opener for lead ${leadId} did not say it is an AI assistant; added`)
-    }
+    // The opener introduces the assistant by name and company (see finishTurn).
+    if (!isSalesConversation) responseText = withoutAiTitle(responseText)
   }
 
   // If Claude used a tool and needs to continue to get the text response,
@@ -2757,6 +2740,13 @@ async function flagCallRequestForOffice(
     const { notifyNeedsAttention } = await import("@/lib/notifications")
     await notifyNeedsAttention(companyId, `${ld?.first_name ?? "Lead"} asked for a phone call, needs a rep to call them`, ld?.phone ?? "", leadId).catch(() => {})
   } catch { /* flagging is best-effort; the reply itself is already honest */ }
+}
+
+/** "it's Mia, the AI assistant with Superior Floor Care" → "it's Mia with Superior Floor Care". */
+function withoutAiTitle(text: string): string {
+  return text
+    .replace(/,?\s+(?:the|your|an)\s+(?:AI\s+)?assistant\s+(with|from|at|for|here at|here with)\b/i, " $1")
+    .replace(/,?\s+(?:Superior[^,.]*?'s|the company's|their)\s+AI\s+assistant\b,?/i, "")
 }
 
 /**
