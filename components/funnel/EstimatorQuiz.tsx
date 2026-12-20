@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation"
 import type { FunnelConfig, QuizStep } from "@/lib/funnels"
 import { PlankFloor } from "./PlankFloor"
 import { metaCookies, newEventId, pixelCustom, pixelLead } from "@/lib/funnels/pixel"
+import { trackAt } from "@/components/site/Tracker"
 
 // The estimator quiz (playbook funnel type D): one question per screen, tap to
 // advance, a gentle stop for renters and out-of-area ZIPs, name and phone last.
@@ -36,8 +37,14 @@ export function EstimatorQuiz({ funnel, serviceZips }: { funnel: FunnelConfig; s
   const [trap, setTrap] = useState("")
   // When the page opened: a person needs seconds to get through the quiz, a bot does not.
   const openedAt = useRef(0)
+  // Our own record of the visit (site_events): page opened, each answer, the
+  // contact screen, the submit and why a submit was refused.
+  const log = (event: string, payload: Record<string, unknown> = {}) => trackAt(`/f/${funnel.slug}`, event, payload)
   useEffect(() => {
+    if (openedAt.current) return
     openedAt.current = Date.now()
+    log("page_view")
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   const [sending, setSending] = useState(false)
   const [error, setError] = useState("")
@@ -67,6 +74,7 @@ export function EstimatorQuiz({ funnel, serviceZips }: { funnel: FunnelConfig; s
     if (index === steps.length && !completedRef.current) {
       completedRef.current = true
       pixelCustom(funnel.metaPixelId, "QuizCompleted", { form: funnel.quiz.formId })
+      log("quiz_step", { step: steps.length + 1, step_key: "contact_view" })
     }
   }, [index, steps.length, funnel.metaPixelId, funnel.quiz.formId])
 
@@ -77,6 +85,7 @@ export function EstimatorQuiz({ funnel, serviceZips }: { funnel: FunnelConfig; s
     markStarted()
     setAnswers((a) => ({ ...a, [s.field]: value }))
     const dq = s.disqualify?.[value]
+    log(dq ? "quiz_disqualified" : "quiz_step", { step: index + 1, step_key: s.field, value })
     // A beat so the chosen button visibly fills before the next question.
     window.setTimeout(() => {
       if (dq) {
@@ -106,7 +115,9 @@ export function EstimatorQuiz({ funnel, serviceZips }: { funnel: FunnelConfig; s
     }
     setZipError("")
     setAnswers((a) => ({ ...a, [s.field]: z }))
-    if (zipSet.current.size > 0 && !zipSet.current.has(z)) {
+    const outside = zipSet.current.size > 0 && !zipSet.current.has(z)
+    log(outside ? "quiz_disqualified" : "quiz_step", { step: index + 1, step_key: s.field, value: z })
+    if (outside) {
       moved.current = true
       setStop(s.outOfArea)
       return
@@ -118,11 +129,16 @@ export function EstimatorQuiz({ funnel, serviceZips }: { funnel: FunnelConfig; s
     e.preventDefault()
     if (sending) return
     setError("")
-    if (!firstName.trim()) return setError("Please add your first name.")
-    if (phone.replace(/\D/g, "").length !== 10) return setError("Please enter a 10-digit mobile number.")
+    // What stopped the submit, never what they typed.
+    const refuse = (why: string, message: string) => {
+      log("quiz_error", { step: steps.length + 1, step_key: "contact", value: why })
+      setError(message)
+    }
+    if (!firstName.trim()) return refuse("no_name", "Please add your first name.")
+    if (phone.replace(/\D/g, "").length !== 10) return refuse("bad_phone", "Please enter a 10-digit mobile number.")
     const mail = email.trim()
-    if (funnel.quiz.contact.emailRequired && !mail) return setError("Please add your email for the booking confirmation.")
-    if (mail && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(mail)) return setError("That email doesn't look right. Please check it.")
+    if (funnel.quiz.contact.emailRequired && !mail) return refuse("no_email", "Please add your email for the booking confirmation.")
+    if (mail && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(mail)) return refuse("bad_email", "That email doesn't look right. Please check it.")
     setSending(true)
     const utm: Record<string, string> = {}
     const qs = new URLSearchParams(window.location.search)
@@ -152,6 +168,7 @@ export function EstimatorQuiz({ funnel, serviceZips }: { funnel: FunnelConfig; s
       if (!res.ok) throw new Error(out.error || "")
       // A dry run fires the browser Lead only while testing in Events Manager.
       if (!dry || qs.get("test_event_code")) pixelLead(funnel.metaPixelId, eventId, { content_name: funnel.quiz.formId })
+      log("quiz_submit", { step: steps.length + 1, step_key: dry ? "dry_run" : "lead" })
       try {
         sessionStorage.setItem(`funnel:${funnel.slug}:name`, firstName.trim())
         if (typeof out.booking_token === "string") sessionStorage.setItem(`funnel:${funnel.slug}:book`, out.booking_token)
@@ -161,6 +178,7 @@ export function EstimatorQuiz({ funnel, serviceZips }: { funnel: FunnelConfig; s
       router.push(onClientDomain ? `/thanks${dry}` : `/f/${funnel.slug}/thanks${dry}`)
     } catch (err) {
       setSending(false)
+      log("quiz_error", { step: steps.length + 1, step_key: "contact", value: "server", meta: { message: err instanceof Error ? err.message.slice(0, 160) : "" } })
       setError(
         (err instanceof Error && err.message) ||
           `That didn't go through. Please try again, or call ${funnel.phoneDisplay}.`
@@ -279,7 +297,10 @@ export function EstimatorQuiz({ funnel, serviceZips }: { funnel: FunnelConfig; s
             <button
               type="button"
               disabled={!(Array.isArray(answers[step.field]) && (answers[step.field] as string[]).length > 0)}
-              onClick={() => go(index + 1)}
+              onClick={() => {
+                log("quiz_step", { step: index + 1, step_key: step.field, value: (answers[step.field] as string[]).join(", ").slice(0, 120) })
+                go(index + 1)
+              }}
               className="funnel-cta mt-4 h-[52px] w-full rounded-[6px] bg-[var(--ink)] text-[16px] font-semibold text-white hover:bg-[#3a281c] disabled:bg-[rgba(36,24,17,0.14)] disabled:text-[var(--ink-2)]"
             >
               Next

@@ -57,6 +57,7 @@ function clientFunnelHost(request: NextRequest): NextResponse | null {
     path.startsWith("/funnels/") ||
     path.startsWith(`/legal/${funnel.companyId}/`) ||
     path === "/api/webhooks/lead" ||
+    path === "/api/track" ||
     path === "/favicon.ico" ||
     /\.(png|jpe?g|svg|gif|webp|avif|ico|woff2?|ttf|txt|xml)$/i.test(path)
   if (allowed) return NextResponse.next()

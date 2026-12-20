@@ -102,10 +102,18 @@ function attribution(): Attribution {
 export function track(event: string, payload: Record<string, unknown> = {}): void {
   if (typeof window === "undefined") return
   if (!TRACKED_PATH.test(window.location.pathname)) return
+  trackAt(window.location.pathname, event, payload)
+}
+
+// Same beacon with the path given by the caller. The client homeowner pages
+// use it: on a client's own domain the address bar says "/" and "/thanks", so
+// they report under their real route, "/f/<slug>" and "/f/<slug>/thanks".
+export function trackAt(path: string, event: string, payload: Record<string, unknown> = {}): void {
+  if (typeof window === "undefined") return
 
   const body = JSON.stringify({
     event,
-    path: window.location.pathname,
+    path,
     visitor_id: identity("local", VISITOR_KEY),
     session_id: identity("session", SESSION_KEY),
     ...attribution(),

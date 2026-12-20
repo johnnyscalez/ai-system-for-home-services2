@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { createServiceRoleClient } from "@/lib/supabase-server"
+import { funnelForHost, getFunnel } from "@/lib/funnels"
 import {
   clientIp,
   countryFromHeaders,
@@ -22,7 +23,11 @@ import {
 
 export const runtime = "nodejs"
 
-const EVENTS = new Set(["page_view", "cta_click", "section_view", "quiz_step", "quiz_submit", "quiz_disqualified"])
+const EVENTS = new Set(["page_view", "cta_click", "section_view", "quiz_step", "quiz_submit", "quiz_disqualified", "quiz_error"])
+
+// A client's homeowner page and its thank-you page, always reported under
+// their real route whatever domain served them.
+const FUNNEL_PATH = /^\/f\/([a-z0-9-]{1,60})(?:\/thanks)?$/
 
 // Marketing pages only. The dashboard is not traffic, and a path we do not
 // recognise is someone poking the endpoint.
@@ -56,13 +61,20 @@ export async function POST(req: NextRequest) {
     const event = str(body.event, 40)
     const path = str(body.path, 300)
     if (!event || !EVENTS.has(event)) return done()
-    if (!path || !TRACKED_PATH.test(path)) return done()
+    if (!path) return done()
+    const funnelSlug = FUNNEL_PATH.exec(path)?.[1] ?? null
+    const funnel = funnelSlug ? getFunnel(funnelSlug) : null
+    if (funnelSlug ? !funnel : !TRACKED_PATH.test(path)) return done()
 
     // sendBeacon always sends an Origin. If it is present and not ours, drop.
+    // A client page may also call from that client's own domain, and only for
+    // its own page.
     const h = req.headers
     const origin = hostOf(h.get("origin"))
     const expected = hostOf(process.env.NEXT_PUBLIC_APP_URL ?? null)
-    if (origin && expected && origin !== expected) return done()
+    if (origin && expected && origin !== expected) {
+      if (!funnel || funnelForHost(origin)?.slug !== funnel.slug) return done()
+    }
 
     const ua = h.get("user-agent")
     const ip = clientIp(h)

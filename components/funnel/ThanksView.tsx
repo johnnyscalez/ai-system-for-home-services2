@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState, useSyncExternalStore } from "react"
+import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import Image from "next/image"
 import type { FunnelConfig } from "@/lib/funnels"
 import { funnelDisplay } from "@/app/f/fonts"
@@ -8,6 +8,7 @@ import { PlankFloor } from "./PlankFloor"
 import { pixelPageView } from "@/lib/funnels/pixel"
 import { GoogleG, Stars } from "./FunnelPage"
 import { BookingCalendar } from "./BookingCalendar"
+import { trackAt } from "@/components/site/Tracker"
 import "./funnel.css"
 
 // Thank-you page (blueprint §5, whiteboard Part 4): the promise ("check your
@@ -56,6 +57,14 @@ export function ThanksView({ funnel: f }: { funnel: FunnelConfig }) {
   useEffect(() => {
     pixelPageView(f.metaPixelId)
   }, [f.metaPixelId])
+
+  // Our own record (site_events), once per page load.
+  const viewed = useRef(false)
+  useEffect(() => {
+    if (viewed.current) return
+    viewed.current = true
+    trackAt(`/f/${f.slug}/thanks`, "page_view")
+  }, [f.slug])
 
   return (
     <div className={`${funnelDisplay.variable} funnel-root funnel-grain funnel-dark relative isolate min-h-[100svh] bg-[var(--walnut)] text-white`}>

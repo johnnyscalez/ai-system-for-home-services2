@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useRef, useState } from "react"
+import { trackAt } from "@/components/site/Tracker"
 import type { FunnelConfig } from "@/lib/funnels"
 
 // Self-booking calendar on the thank-you page (Dec 14, 2026). Shows the same
@@ -82,6 +83,9 @@ export function BookingCalendar({ funnel: f, token }: { funnel: FunnelConfig; to
   const [err, setErr] = useState<string | null>(null)
   const streetRef = useRef<HTMLInputElement>(null)
 
+  // Our own record of the calendar steps (site_events).
+  const log = (event: string, step_key: string, value?: string) => trackAt(`/f/${f.slug}/thanks`, event, { step_key, value })
+
   async function fetchSlots(): Promise<Load> {
     const j = await fetch(`/api/funnel/${f.slug}/slots?t=${encodeURIComponent(token ?? "")}`)
       .then((r) => (r.ok ? r.json() : null))
@@ -99,6 +103,8 @@ export function BookingCalendar({ funnel: f, token }: { funnel: FunnelConfig; to
       body: JSON.stringify({ t: token, start, ...home }),
     })
     const j = await r.json().catch(() => null)
+    if (j?.ok) log("quiz_submit", "cal_booked", j.scheduledAt as string)
+    else log("quiz_error", "cal_book", (j?.code as string) || "server")
     return j?.ok ? { ok: true as const, at: j.scheduledAt as string } : { ok: false as const, code: (j?.code as string) || "server" }
   }
 
@@ -238,6 +244,7 @@ export function BookingCalendar({ funnel: f, token }: { funnel: FunnelConfig; to
                     aria-checked={on}
                     onClick={() => {
                       setDay(d.k)
+                      log("quiz_step", "cal_day_picked", d.k)
                       setPick(null)
                       setErr(null)
                     }}
@@ -263,6 +270,7 @@ export function BookingCalendar({ funnel: f, token }: { funnel: FunnelConfig; to
                     aria-checked={on}
                     onClick={() => {
                       setPick(s)
+                      log("quiz_step", "cal_time_picked", s.start)
                       setErr(null)
                       if (!street) window.setTimeout(() => streetRef.current?.focus(), 50)
                     }}
