@@ -1,12 +1,13 @@
 import { createHash } from "crypto"
 import type { FunnelConfig } from "./types"
 
-// The client's conversions, sent server-side through Meta's Conversions API, so
+// The client's bookings, sent server-side through Meta's Conversions API, so
 // they still count when a browser blocks the pixel:
-//   Lead      the quiz was submitted (same event_id as the browser's Lead)
 //   Schedule  a measure was booked: on the thank-you calendar (same event_id
 //             as the browser's Schedule) or by the assistant over text or on a
 //             call, where there is no browser at all.
+// Bookings only (Jonathan, Dec 24, 2026): the opt-in (Lead) is NOT sent from
+// the server, the browser pixel alone counts it.
 // Needs the funnel's pixel id and an access token from the client's Events
 // Manager (Settings → Conversions API → Generate access token), stored in the
 // env var the config names. Missing either: skipped.
@@ -20,7 +21,7 @@ const sha = (v: string) => createHash("sha256").update(v.trim().toLowerCase()).d
 export type MetaMatch = { fbp?: string; fbc?: string; ip?: string; ua?: string; url?: string }
 
 type CapiEvent = {
-  eventName: "Lead" | "Schedule"
+  eventName: "Schedule"
   eventId: string
   /** "website" needs a user agent; without a browser it is "system_generated". */
   actionSource: "website" | "system_generated"
@@ -90,27 +91,6 @@ async function sendCapiEvent(funnel: FunnelConfig, ev: CapiEvent): Promise<boole
     console.error(`${tag} unreachable`, e)
   }
   return false
-}
-
-export async function sendCapiLead(
-  funnel: FunnelConfig,
-  lead: {
-    eventId: string
-    phoneE164: string
-    email?: string
-    firstName: string
-    zip?: string
-    ip?: string | null
-    userAgent?: string | null
-    fbp?: string
-    fbc?: string
-    sourceUrl?: string
-    /** Events Manager → Test events code (TEST12345): the server event then
-        shows in that tab instead of counting. Only for testing. */
-    testEventCode?: string
-  },
-): Promise<void> {
-  await sendCapiEvent(funnel, { eventName: "Lead", actionSource: "website", ...lead })
 }
 
 /** One Schedule per appointment, whoever booked it: the page and the server

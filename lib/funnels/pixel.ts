@@ -5,9 +5,8 @@
 //   PageView          landing page and thank-you page
 //   QuizStarted       (custom) first quiz answer
 //   QuizCompleted     (custom) reached the name/phone screen
-//   Lead              the lead was accepted by our server. Sent with an
-//                     eventID; the server sends the same Lead through the
-//                     Conversions API with the same id, and Meta keeps one.
+//   Lead              the lead was accepted by our server. Browser only: the
+//                     server does not send Lead through the Conversions API.
 //   Schedule          a measure was booked on the thank-you calendar. Same
 //                     pairing: the server sends it too (lib/funnels/capi.ts),
 //                     and alone when the assistant books over text.
