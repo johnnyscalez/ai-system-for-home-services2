@@ -152,7 +152,7 @@ export async function getPreviewSlots(companyId: string, zip: string) {
 }
 
 export type BookResult =
-  | { ok: true; scheduledAt: string; already?: boolean }
+  | { ok: true; scheduledAt: string; already?: boolean; /** set only for a NEW appointment */ appointmentId?: string }
   | { ok: false; error: "not_found" | "slot_taken" | "address" | "zip" | "area" | "server" }
 
 export type HomeAddress = { street: string; city?: string | null; zip: string }
@@ -306,5 +306,5 @@ export async function bookFunnelSlot(companyId: string, leadId: string, isoStart
     console.error("[funnel-booking] confirmation failed:", err)
   }
 
-  return { ok: true, scheduledAt: slot.isoStart }
+  return { ok: true, scheduledAt: slot.isoStart, appointmentId: apt.id }
 }

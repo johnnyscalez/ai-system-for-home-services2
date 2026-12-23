@@ -8,6 +8,9 @@
 //   Lead              the lead was accepted by our server. Sent with an
 //                     eventID; the server sends the same Lead through the
 //                     Conversions API with the same id, and Meta keeps one.
+//   Schedule          a measure was booked on the thank-you calendar. Same
+//                     pairing: the server sends it too (lib/funnels/capi.ts),
+//                     and alone when the assistant books over text.
 // Nothing loads or fires while the funnel's metaPixelId is null.
 
 declare global {
@@ -54,6 +57,11 @@ export function pixelCustom(pixelId: string | null, name: string, params: Record
 
 export function pixelLead(pixelId: string | null, eventId: string, params: Record<string, unknown> = {}) {
   if (loadPixel(pixelId)) window.fbq?.("track", "Lead", params, { eventID: eventId })
+}
+
+/** A measure was booked on the page's calendar. Same eventID as the server's. */
+export function pixelSchedule(pixelId: string | null, eventId: string, params: Record<string, unknown> = {}) {
+  if (loadPixel(pixelId)) window.fbq?.("track", "Schedule", params, { eventID: eventId })
 }
 
 /** Meta's browser cookies, passed to the server so the Conversions API event

@@ -3491,6 +3491,16 @@ async function processAndSaveCore(
       }
       if (result.action.type === "book_appointment") result.action.outcome = bookingOutcome
 
+      // The client's Meta pixel hears about a NEW booking (Schedule, through the
+      // Conversions API: there is no browser in a text conversation). Never for
+      // a move, a repeat or an adopted row: one Schedule per appointment.
+      if (insertRes?.data && bookingOutcome === "created") {
+        const newAptId = (insertRes.data as { id: string }).id
+        import("@/lib/funnels/capi")
+          .then(({ sendScheduleForBooking }) => sendScheduleForBooking(companyId, leadId, newAptId))
+          .catch((err) => console.error("[ai-engine] Meta Schedule event failed:", err))
+      }
+
       // Mirror onto the GoHighLevel calendar when the company books there:
       // GHL owns the meeting link and the confirmation email, and the entry
       // lands on the owner's real Google Calendar through GHL's own sync.

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react"
 import { trackAt } from "@/components/site/Tracker"
+import { metaCookies, pixelSchedule } from "@/lib/funnels/pixel"
 import type { FunnelConfig } from "@/lib/funnels"
 
 // Self-booking calendar on the thank-you page (Dec 14, 2026). Shows the same
@@ -100,10 +101,13 @@ export function BookingCalendar({ funnel: f, token }: { funnel: FunnelConfig; to
     const r = await fetch(`/api/funnel/${f.slug}/book`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ t: token, start, ...home }),
+      body: JSON.stringify({ t: token, start, ...home, meta: metaCookies() }),
     })
     const j = await r.json().catch(() => null)
     if (j?.ok) log("quiz_submit", "cal_booked", j.scheduledAt as string)
+    // The client's pixel: Schedule, paired with the server's by this id. Only a
+    // new booking carries one (a repeat tap or a page reload does not).
+    if (j?.ok && typeof j.event_id === "string") pixelSchedule(f.metaPixelId, j.event_id, { content_name: f.quiz.formId })
     else log("quiz_error", "cal_book", (j?.code as string) || "server")
     return j?.ok ? { ok: true as const, at: j.scheduledAt as string } : { ok: false as const, code: (j?.code as string) || "server" }
   }

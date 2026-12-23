@@ -972,6 +972,10 @@ export async function executeTool(
       }).eq("id", session.lead_id)
 
       if (apt) {
+        // Same Schedule event the text assistant sends for a new booking.
+        import("@/lib/funnels/capi")
+          .then(({ sendScheduleForBooking }) => sendScheduleForBooking(session.company_id, session.lead_id as string, apt.id as string))
+          .catch((err) => console.error("[voice] Meta Schedule event failed:", err))
         await rememberBooking(apt.id, bookMsFinal)
 
         // Structured scope facts → lead file (last confirmed wins; pricing

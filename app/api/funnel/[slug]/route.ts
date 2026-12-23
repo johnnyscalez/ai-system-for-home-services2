@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { createServiceRoleClient } from "@/lib/supabase-server"
 import { getFunnel } from "@/lib/funnels"
-import { sendCapiLead } from "@/lib/funnels/capi"
+import { sendCapiLead, type MetaMatch } from "@/lib/funnels/capi"
 import { signBookingToken } from "@/lib/funnels/booking"
 
 // Submit endpoint for the client estimator funnels at /f/<slug>.
@@ -146,6 +146,25 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
     })
   }
   if (isDry) return NextResponse.json({ ok: true, dry_run: out })
+  // Keep what this browser told us with the lead, so the booking (made later on
+  // the calendar, or by the assistant over text) reaches Meta as the same person.
+  const newLeadId = typeof out.lead_id === "string" ? out.lead_id : null
+  if (newLeadId && funnel.metaPixelId) {
+    const match: MetaMatch = {
+      fbp: clean(meta.fbp, 120) || undefined,
+      fbc: clean(meta.fbc, 300) || undefined,
+      ip: req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || undefined,
+      ua: clean(req.headers.get("user-agent"), 400) || undefined,
+      url: clean(req.headers.get("referer"), 500) || undefined,
+    }
+    try {
+      const { data: row } = await db.from("leads").select("metadata").eq("id", newLeadId).maybeSingle()
+      const metadata = { ...((row?.metadata as Record<string, unknown> | null) ?? {}), meta_match: match }
+      await db.from("leads").update({ metadata }).eq("id", newLeadId)
+    } catch (e) {
+      console.error(`[funnel ${slug}] saving match data failed`, e)
+    }
+  }
   // A signed handle on the new lead, so the thank-you page can offer the
   // self-booking calendar for exactly this person (lib/funnels/booking.ts).
   const leadId = typeof out.lead_id === "string" ? out.lead_id : null
