@@ -58,7 +58,7 @@ export const superiorFloorCare: FunnelConfig = {
   meta: {
     title: "New Floors in Cincinnati: 10% Off + Free Tear-Out | Superior Floor Care",
     description:
-      "Brian brings the samples to your home for a free measure. 10% off and free tear-out and haul-away on projects over 500\u00a0sq\u00a0ft.",
+      "Free tear-out and haul-away of your old floors, plus 10% off your new ones. Brian brings the samples to your home for a free measure.",
   },
   // Brian's own pixel (dataset) "superior floor care (fieldbuilt)" in his
   // Events Manager (business 832823595779409), read Dec 9, 2026.
@@ -71,7 +71,7 @@ export const superiorFloorCare: FunnelConfig = {
     banner: null,
     headline: ["New floors in Cincinnati.", "Get 10% Off, Free Tear-Out & Free Quote"],
     subline:
-      "On projects over 500\u00a0sq\u00a0ft. Brian, the owner, brings samples to your home for a free measure. Monthly payments available.",
+      "Your old floors torn out and hauled away free, plus 10% off your new ones. Brian, the owner, brings the samples to your home so you pick them in your own light.",
     quizNote: "takes 30 seconds",
   },
   trust: [
