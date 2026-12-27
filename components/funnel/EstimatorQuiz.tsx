@@ -417,7 +417,9 @@ export function EstimatorQuiz({ funnel, serviceZips }: { funnel: FunnelConfig; s
                 </label>
               </div>
             </div>
-            <p className="mt-4 text-[15px] font-medium leading-snug">{funnel.quiz.contact.promise}</p>
+            {funnel.quiz.contact.promise ? (
+              <p className="mt-4 text-[15px] font-medium leading-snug">{funnel.quiz.contact.promise}</p>
+            ) : null}
             {error ? (
               <p role="alert" className="mt-3 text-[14px] text-[#9b2c1f]">
                 {error}

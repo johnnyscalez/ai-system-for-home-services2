@@ -103,7 +103,7 @@ export type FunnelConfig = {
     contact: {
       question: string
       /** The promise shown right above the button: what happens when they tap. */
-      promise: string
+      promise?: string | null
       submitLabel: string
       consent: string
       /** Shows the offer on the answer summary when a qualifying answer was picked. */

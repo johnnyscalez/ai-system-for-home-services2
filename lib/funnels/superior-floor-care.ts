@@ -119,7 +119,8 @@ export const superiorFloorCare: FunnelConfig = {
     firstStepFootnote: "Free, no-obligation measure · No pressure to sign",
     contact: {
       question: "Where should we text your measure times?",
-      promise: "Mia, Brian's assistant, texts you two real measure times within a minute.",
+      // Removed from the page (Jonathan, Dec 27, 2026).
+      promise: null,
       // The size question was removed (Dec 14, 2026), so no badge can match.
       offerBadge: null,
       submitLabel: "Text me my measure times",
