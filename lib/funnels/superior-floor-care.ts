@@ -123,7 +123,7 @@ export const superiorFloorCare: FunnelConfig = {
       promise: null,
       // The size question was removed (Dec 14, 2026), so no badge can match.
       offerBadge: null,
-      submitLabel: "Text me my measure times",
+      submitLabel: "Get My Free Bonuses",
       // Asked for, not optional (Jonathan, Dec 14, 2026): the booking
       // confirmation and the reminders before the measure go by email too.
       emailRequired: true,
