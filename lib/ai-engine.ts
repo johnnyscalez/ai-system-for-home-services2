@@ -2833,6 +2833,9 @@ export async function processAndSave(
   return result
 }
 
+/** How long an inbound turn waits for more back-to-back texts before answering. BURST_WAIT_MS=0 turns it off (simulations). */
+const BURST_WAIT_MS = process.env.BURST_WAIT_MS !== undefined ? Number(process.env.BURST_WAIT_MS) || 0 : 10_000
+
 async function processAndSaveCore(
   leadId: string,
   companyId: string,
@@ -2869,6 +2872,25 @@ async function processAndSaveCore(
       // them reopens the conversation. An opt-out is closed_lost + ai_paused and
       // never reaches this point.
       .in("status", ["just_came_in", "new", "contacted", "following_up", "followed_up", "nurturing", "cold", "lost"])
+  }
+
+  // ── BACK-TO-BACK TEXTS (Anna, Dec 27 2026) ──────────────────────────────
+  // People often send a thought in two or three texts. Answering the first
+  // one 4 seconds after it lands answers half a thought (Anna was handed to
+  // the owner for "not answering" while her answer was still being typed).
+  // Every inbound turn waits 10 seconds. If another text from the same lead
+  // came in meanwhile, this turn stays silent and the newest text's turn
+  // answers all of them together (see the burst read before runConversation).
+  if (incomingMessage !== null && inboundStoredAt && BURST_WAIT_MS > 0) {
+    await new Promise((r) => setTimeout(r, BURST_WAIT_MS))
+    const { data: newer } = await supabase
+      .from("conversations").select("id")
+      .eq("lead_id", leadId).eq("direction", "inbound")
+      .gt("created_at", inboundStoredAt).limit(1)
+    if (newer?.length) {
+      console.log(`[ai-engine] lead ${leadId}: another text came in within ${BURST_WAIT_MS / 1000}s, the newest one's turn answers both`)
+      return { response: "", silent: true }
+    }
   }
 
   // ── PER-LEAD TURN LOCK (the Hussein race, Oct 2026) ─────────────────────
@@ -2931,7 +2953,22 @@ async function processAndSaveCore(
   // Run the AI engine — wrapped so any internal crash still gets a reply to the lead
   let result: EngineResult
   try {
-    result = await runConversation(leadId, companyId, incomingMessage, followUpAngle)
+    // Every text the lead sent since our last reply, oldest first, read as one
+    // message: the burst wait above leaves only the newest text's turn running.
+    let turnMessage = incomingMessage
+    if (incomingMessage !== null) {
+      const { data: recent } = await supabase
+        .from("conversations").select("direction, body")
+        .eq("lead_id", leadId).or("channel.is.null,channel.neq.voice")
+        .order("created_at", { ascending: false }).limit(8)
+      const burst: string[] = []
+      for (const m of recent ?? []) {
+        if (m.direction !== "inbound") break
+        if (typeof m.body === "string" && m.body.trim()) burst.unshift(m.body.trim())
+      }
+      if (burst.length > 1) turnMessage = burst.join("\n")
+    }
+    result = await runConversation(leadId, companyId, turnMessage, followUpAngle)
   } catch (err) {
     console.error("[ai-engine] runConversation threw, sending the holding reply and flagging the lead:", err)
     // A background touch (follow-up, opener) that crashed sends nothing: an

@@ -189,7 +189,7 @@ WHERE THIS LEAD IS: ${opts.where}
 CONVERSATION (oldest first):
 ${opts.transcript || "(none)"}
 
-THE HOMEOWNER'S NEWEST MESSAGE:
+THE HOMEOWNER'S NEWEST MESSAGE (texts they sent back to back are joined here, one per line):
 ${opts.inbound}
 
 Reply with ONLY a JSON object:
@@ -207,7 +207,7 @@ Reply with ONLY a JSON object:
 
 Rules:
 - answers: only OPEN QUESTIONS the homeowner has actually answered, anywhere in the conversation, in their own words kept short ("kitchen and living room, about 800 sq ft", "yes, we own it", "next month"). One message can answer several questions: "lvp for my kitchen and family room" answers both the flooring type and the rooms. Leave a key out when it was not answered. Never guess and never infer from silence. "asap" or "soon" IS an answer to a timeline question. "no budget yet", "not sure" or "I just want a quote" IS an answer to a budget question. A question about the type of flooring they want is about the NEW floor: the floor that is down today (or that got damaged) is not an answer to it. Write answers in English even when the homeowner writes in another language.
-- declined: OPEN QUESTIONS the assistant asked that the homeowner refused, brushed off or deliberately skipped in the newest message ("why does that matter", "none of your business", "just send someone"). Empty when they simply have not been asked yet, or when they asked a question of their own instead.
+- declined: ONLY an OPEN QUESTION the homeowner plainly refused in the newest message: they said no to it, asked why it is needed, or told the assistant to skip it ("why does that matter", "none of your business", "I'd rather not say", "just send someone"). A message that simply does not answer the question is NOT a refusal. Leave declined empty when the homeowner is telling their story, describing their home or a past job, complaining about another company, sharing something they read or saw elsewhere, comparing companies, asking a question of their own, or answering something else: that homeowner is engaged, and the assistant will ask again. Long, detailed messages are engagement, never a refusal. When in doubt, leave declined empty.
 - intent, judged on the newest message:
   "stop": wants no more texts or says they are not interested.
   "wants_call": asks for a phone call, or to speak to a person, the owner or anyone on the team by name, or says they will only give something (their address, details) over the phone. Asking WHO they are texting with ("is this Brian?", "is this a real person or a bot?") is not a request for a call: that is "continue".
