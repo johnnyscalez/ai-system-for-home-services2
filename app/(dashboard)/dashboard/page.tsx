@@ -87,13 +87,14 @@ export default async function DashboardPage({
       .eq("company_id", profile.company_id)
       .eq("excluded_from_stats", false)
       .is("deleted_at", null)
-      .not("status", "in", '("closed","closed_won","closed_lost","lost","unqualified","appointment_booked","measure_done","quote_sent","needs_attention")')
+      .not("status", "in", '("closed","closed_won","closed_lost","lost","unqualified","appointment_booked","measure_done","quote_sent")')
+      .eq("needs_attention", false)
       .lt("last_inbound_at", new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString()),
     supabase.from("leads").select("*", { count: "exact", head: true })
       .eq("company_id", profile.company_id)
       .eq("excluded_from_stats", false)
       .is("deleted_at", null)
-      .eq("status", "needs_attention"),
+      .eq("needs_attention", true),
     supabase.from("sequences").select("*", { count: "exact", head: true })
       .eq("company_id", profile.company_id)
       .eq("status", "sent")
@@ -291,7 +292,7 @@ async function HcpAgentDashboard({ companyId, firstName, company, supabase, requ
       .eq("company_id", companyId)
       .eq("excluded_from_stats", false)
       .is("deleted_at", null)
-      .eq("status", "needs_attention"),
+      .eq("needs_attention", true),
     supabase.from("appointments")
       .select("id, scheduled_at, status, origin, address, notes, technician_name, hcp_job_id, hcp_manually_edited, created_at, quoted_amount_cents, quoted_source, leads(id, first_name, last_name, phone, source, channel, job_type)")
       .eq("company_id", companyId)
@@ -312,7 +313,7 @@ async function HcpAgentDashboard({ companyId, firstName, company, supabase, requ
       .eq("company_id", companyId)
       .eq("excluded_from_stats", false)
       .is("deleted_at", null)
-      .eq("status", "needs_attention")
+      .eq("needs_attention", true)
       .limit(50),
     supabase.from("hcp_revenue_events")
       .select("lead_id, amount_cents, attribution, created_at")

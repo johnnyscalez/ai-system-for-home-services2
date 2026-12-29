@@ -204,7 +204,8 @@ export async function handleLeadgenChange(
         source: "facebook",
         channel: "sms",
         source_form_id: form_id,
-        status: "needs_attention",
+        status: "just_came_in",
+        needs_attention: true,
         notes: "A Facebook lead came in, but Facebook would not release the details. Reconnect Facebook under Integrations and this lead fills in automatically.",
         metadata: {
           leadgen_id, leadgen_ids: [leadgen_id], page_id, form_id,
@@ -291,7 +292,8 @@ export async function handleLeadgenChange(
     patch.metadata = nextMeta
 
     if (isPendingStub) {
-      patch.status = phone || formPsid ? "just_came_in" : "needs_attention"
+      patch.status = "just_came_in"
+      patch.needs_attention = !(phone || formPsid)
     } else if (!paused && ["cold", "closed_lost", "lost"].includes(String(cur?.status ?? ""))) {
       patch.status = "just_came_in"
     }
@@ -345,7 +347,8 @@ export async function handleLeadgenChange(
         channel: formPsid ? "messenger" : "sms",
         ...(formPsid ? { messenger_psid: formPsid } : {}),
         source_form_id: form_id,
-        status: funnelRejected ? "unqualified" : phone || formPsid ? "just_came_in" : "needs_attention",
+        status: funnelRejected ? "unqualified" : "just_came_in",
+        ...(!funnelRejected && !(phone || formPsid) ? { needs_attention: true } : {}),
         ...(funnelRejected ? { ai_paused: true } : {}),
         notes: mapped.notes,
         metadata,
@@ -376,7 +379,7 @@ export async function handleLeadgenChange(
 
   // A recovered lead that is already old gets a person, not a robot opener days late.
   if (opts.skipOutreach) {
-    await supabase.from("leads").update({ status: "needs_attention" }).eq("id", leadId)
+    await supabase.from("leads").update({ needs_attention: true }).eq("id", leadId)
     return outcome
   }
 
@@ -421,7 +424,7 @@ export async function handleLeadgenChange(
           .select("id").eq("lead_id", leadId).eq("status", "scheduled")
           .gt("scheduled_at", new Date().toISOString()).limit(1)
         await supabase.from("leads")
-          .update({ ai_paused: true, ...((upcoming ?? []).length > 0 ? {} : { status: "needs_attention" }) })
+          .update({ ai_paused: true, ...((upcoming ?? []).length > 0 ? {} : { needs_attention: true }) })
           .eq("id", leadId)
         notifyNeedsAttention(companyId,
           `${firstName ?? "Messenger lead"} completed the form but a team member is already in that thread. AI holding back`,
@@ -484,7 +487,7 @@ export async function handleLeadgenChange(
     if (isFirstSightOfSubmission) {
       const { data: cur } = await supabase.from("leads").select("metadata").eq("id", leadId).maybeSingle()
       await supabase.from("leads").update({
-        status: "needs_attention",
+        needs_attention: true,
         metadata: { ...((cur?.metadata as Record<string, unknown> | null) ?? {}), outreach_blocked: "no_phone_number" },
       }).eq("id", leadId)
       notifyNeedsAttention(companyId, `${firstName ?? "A Facebook lead"} came in but this account has no texting number yet. Call them`, phone, leadId).catch(() => {})

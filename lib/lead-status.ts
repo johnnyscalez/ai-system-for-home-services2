@@ -19,7 +19,10 @@ const SIGNED = "bg-green-50 text-green-700 border-green-200"
 const LOST = "bg-slate-50 text-slate-500 border-slate-200"
 
 export const LEAD_STATUS: Record<string, LeadStatusMeta> = {
-  needs_attention:     { label: "Needs attention", badge: RED },
+  // Not a stage any more (Jonathan, Dec 29, 2026): "needs attention" is a tag
+  // (leads.needs_attention) on a lead that stays in its real stage. A row still
+  // carrying the old status reads as New until the database trigger moves it.
+  needs_attention:     { label: "New",             badge: SKY },
   just_came_in:        { label: "New",             badge: SKY },
   new:                 { label: "New",             badge: SKY },
   contacted:           { label: "New",             badge: SKY },
@@ -60,6 +63,19 @@ export function leadStatusBadge(status: string | null | undefined): string {
   return getLeadStatus(status).badge
 }
 
+// ── The "needs attention" tag ────────────────────────────────────────────────
+// A person has to step in (call the lead, answer something the assistant
+// cannot). It is a tag on the lead, never a pipeline stage: the lead stays in
+// the stage it is really in. Set by the engine on a hand-off, removed when the
+// lead books, closes, or a person clears it.
+
+export const ATTENTION_TAG = { label: "Needs attention", badge: RED }
+
+/** True when the lead carries the tag (also reads the retired status, in case a row still has it). */
+export function needsAttention(lead: { needs_attention?: boolean | null; status?: string | null } | null | undefined): boolean {
+  return lead?.needs_attention === true || lead?.status === "needs_attention"
+}
+
 // ── Pipeline board ───────────────────────────────────────────────────────────
 
 export type PipelineColumn = {
@@ -77,7 +93,6 @@ export type PipelineColumn = {
 }
 
 export const PIPELINE_COLUMNS: PipelineColumn[] = [
-  { key: "needs_attention",     label: "Needs attention", statuses: ["needs_attention"],                                dropStatus: "needs_attention",     color: "text-red-600",     dot: "bg-red-500",     chip: "bg-red-500 text-white border-red-500" },
   { key: "new",                 label: "New",             statuses: ["just_came_in", "new", "contacted"],               dropStatus: "just_came_in",        color: "text-sky-600",     dot: "bg-sky-500",     chip: "bg-sky-500 text-white border-sky-500" },
   { key: "no_reply",            label: "No reply",        statuses: ["following_up", "cold"],                           dropStatus: "following_up",        color: "text-orange-600",  dot: "bg-orange-500",  chip: "bg-orange-500 text-white border-orange-500" },
   { key: "in_conversation",     label: "In conversation", statuses: ["active_conversation", "followed_up", "nurturing"], dropStatus: "active_conversation", color: "text-[#EA580C]",   dot: "bg-[#F97316]",   chip: "bg-[#F97316] text-white border-[#F97316]" },
@@ -90,7 +105,7 @@ export const PIPELINE_COLUMNS: PipelineColumn[] = [
 
 /** The column a status belongs to. Unknown statuses fall into "New" so no lead is ever unreachable. */
 export function pipelineColumnOf(status: string | null | undefined): PipelineColumn {
-  return PIPELINE_COLUMNS.find((c) => c.statuses.includes(status ?? "")) ?? PIPELINE_COLUMNS[1]
+  return PIPELINE_COLUMNS.find((c) => c.statuses.includes(status ?? "")) ?? PIPELINE_COLUMNS[0]
 }
 
 /** Column label for a status: the coarse stage used by filters and counts. */
@@ -101,7 +116,6 @@ export function leadStageLabel(status: string | null | undefined): string {
 // ── Statuses a person may set by hand ────────────────────────────────────────
 
 export const MANUAL_STATUS_OPTIONS: Array<{ value: string; label: string }> = [
-  { value: "needs_attention",     label: "Needs attention" },
   { value: "just_came_in",        label: "New" },
   { value: "following_up",        label: "No reply" },
   { value: "active_conversation", label: "In conversation" },

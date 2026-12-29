@@ -411,7 +411,9 @@ export async function upsertJobFromHcp(
       updates.cancelled_at = new Date().toISOString()
       updates.cancellation_reason = "Cancelled in Housecall Pro"
       updates.hcp_manually_edited = true
-      await db.from("leads").update({ status: "needs_attention" }).eq("id", ourApt.lead_id)
+      // Nothing is booked any more: back to the conversation stage, tagged for a person.
+      await db.from("leads").update({ status: "active_conversation", needs_attention: true }).eq("id", ourApt.lead_id).eq("status", "appointment_booked")
+      await db.from("leads").update({ needs_attention: true }).eq("id", ourApt.lead_id)
     }
 
     // Sync tech reassignment done by the office

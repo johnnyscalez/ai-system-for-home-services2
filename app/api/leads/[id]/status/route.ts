@@ -60,10 +60,6 @@ async function setStatus(req: NextRequest, { params }: { params: Promise<{ id: s
   } else if (status === "measure_done") {
     meta.measure_done_at = now
     patch.metadata = meta
-  } else if (status === "needs_attention") {
-    // Flagged by a person: no owner text about their own click.
-    meta.attention = { since: now, alerted_at: now, reason: "flagged by hand" }
-    patch.metadata = meta
   } else if (status === "closed_won") {
     const amount = Number(body.dealValue ?? lead.deal_value)
     if (!Number.isFinite(amount) || amount <= 0) {

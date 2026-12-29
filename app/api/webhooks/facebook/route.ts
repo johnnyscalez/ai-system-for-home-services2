@@ -281,7 +281,7 @@ async function handleMessagingEvent(pageId: string, event: MessagingEvent): Prom
           .gt("scheduled_at", new Date().toISOString()).limit(1)
         await supabase.from("leads").update({
           ai_paused: true,
-          ...((upcomingApt ?? []).length > 0 ? {} : { status: "needs_attention" }),
+          ...((upcomingApt ?? []).length > 0 ? {} : { needs_attention: true }),
           last_message_at: new Date().toISOString(),
         }).eq("id", leadId)
         const { notifyNeedsAttention } = await import("@/lib/notifications")

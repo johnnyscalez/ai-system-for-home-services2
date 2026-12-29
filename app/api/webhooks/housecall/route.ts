@@ -64,7 +64,9 @@ export async function POST(req: NextRequest) {
             cancellation_reason: "Deleted in Housecall Pro",
             hcp_manually_edited: true,
           }).eq("id", apt.id)
-          await db.from("leads").update({ status: "needs_attention" }).eq("id", apt.lead_id)
+          // Nothing is booked any more: back to the conversation stage, tagged for a person.
+          await db.from("leads").update({ status: "active_conversation", needs_attention: true }).eq("id", apt.lead_id).eq("status", "appointment_booked")
+          await db.from("leads").update({ needs_attention: true }).eq("id", apt.lead_id)
         }
       }
     } else if (eventType.startsWith("customer") && customerId) {

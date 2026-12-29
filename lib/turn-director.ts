@@ -404,7 +404,7 @@ export async function planTurn(
   opts: { skipRead?: boolean } = {}
 ): Promise<TurnPlan | null> {
   const [{ data: lead }, { data: company }, { data: cfg }, { data: kb }, { data: appts }, { data: rows }] = await Promise.all([
-    db.from("leads").select("id, status, service_type, zip, address, first_name, last_name, job_type, notes, metadata, selected_slots, ai_paused").eq("id", leadId).maybeSingle(),
+    db.from("leads").select("id, status, needs_attention, service_type, zip, address, first_name, last_name, job_type, notes, metadata, selected_slots, ai_paused").eq("id", leadId).maybeSingle(),
     db.from("companies").select("service_type, service_area_zips").eq("id", companyId).maybeSingle(),
     db.from("ai_agent_config").select("qualifying_questions, disqualifiers, timezone, available_days, appointment_windows").eq("company_id", companyId).maybeSingle(),
     db.from("knowledge_base").select("financing_options, scraped_raw, business_description, services_offered, service_areas, custom_ai_knowledge, unique_selling_points, team_info, years_in_business, certifications, pricing_info").eq("company_id", companyId).maybeSingle(),
@@ -450,6 +450,8 @@ export async function planTurn(
   // is decided from them, and the writer is told them in plain words, so a
   // booked lead is never offered times and a cancelled one is never chased.
   const status = String(lead.status ?? "")
+  // "Needs attention" is a tag on the lead, not its stage: a person was asked to step in.
+  const withOwner = lead.needs_attention === true || status === "needs_attention"
   const visits = ((appts ?? []) as Array<{ id: string; scheduled_at: string; status: string; address: string | null }>)
   const now = Date.now()
   const upcoming = visits.find((a) => a.status === "scheduled" && new Date(a.scheduled_at).getTime() >= now) ?? null
@@ -484,7 +486,7 @@ export async function planTurn(
   // (Unless it sounds like they want out: that is read, so a "never mind, not
   // interested" is not answered with "the owner will call you".)
   const soundsDone = /\b(stop|not interested|no longer|never ?mind|don'?t (call|bother|need)|do not call|forget it|went with|found (someone|another)|cancel)\b/i.test(inbound ?? "")
-  const waitingOnOwner = status === "needs_attention" && !attentionReason.startsWith("would not answer") && !soundsDone
+  const waitingOnOwner = withOwner && !attentionReason.startsWith("would not answer") && !soundsDone
   let ownerQuestion: string | null = null
   if (kind === "reply" && !opts.skipRead && inbound && inbound.trim() && !waitingOnOwner) {
     const facts = [
@@ -643,14 +645,15 @@ export async function planTurn(
   // now they have answered one: the conversation is theirs to continue. Every
   // other hand-off (out of area, asked for a call, a problem with past work)
   // stays with the owner.
-  const cameAround = status === "needs_attention" && attentionReason.startsWith("would not answer") &&
+  const cameAround = withOwner && attentionReason.startsWith("would not answer") &&
     analysis.intent === "continue" && questions.some((q) => q.required && analysis.answers[q.key])
   if (cameAround) {
-    await db.from("leads").update({ status: "active_conversation" }).eq("id", leadId)
+    await db.from("leads").update({ needs_attention: false }).eq("id", leadId)
+    await db.from("leads").update({ status: "active_conversation" }).eq("id", leadId).eq("status", "needs_attention")
     console.log(`[turn-director] lead ${leadId} answered after the hand-off; continuing`)
   }
 
-  if (status === "needs_attention" && !cameAround && intent !== "stop") {
+  if (withOwner && !cameAround && intent !== "stop") {
     const person = owner.first || "someone from the team"
     const office = (intake.business?.businessPhone ?? "").trim()
     return {

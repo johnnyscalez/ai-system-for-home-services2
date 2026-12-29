@@ -88,6 +88,8 @@ export interface Lead {
   source_form_id: string | null
   service_type: string | null
   status: LeadStatus
+  /** The "needs attention" tag: a person has to step in. Not a pipeline stage. */
+  needs_attention?: boolean | null
   address: string | null
   notes: string | null
   metadata: Record<string, unknown>

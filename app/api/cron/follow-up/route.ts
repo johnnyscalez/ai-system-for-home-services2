@@ -109,7 +109,7 @@ export async function GET(req: NextRequest) {
   // ── Process pending sequence steps ─────────────────────────────────────────
   const { data: dueSteps } = await supabase
     .from("sequences")
-    .select("*, leads(id, phone, status, ai_paused, ai_voice_paused, is_active_conversation, first_name, last_name, service_type, deleted_at, channel, messenger_psid, last_inbound_at)")
+    .select("*, leads(id, phone, status, needs_attention, ai_paused, ai_voice_paused, is_active_conversation, first_name, last_name, service_type, deleted_at, channel, messenger_psid, last_inbound_at)")
     .eq("status", "pending")
     .lte("scheduled_at", now.toISOString())
     .order("scheduled_at", { ascending: true })  // oldest-first so no step is skipped
@@ -128,7 +128,7 @@ export async function GET(req: NextRequest) {
   const serviceTypeCache = new Map<string, string | null>()
   for (const step of dueSteps ?? []) {
     const lead = step.leads as {
-      id: string; phone: string; status: string; ai_paused: boolean; ai_voice_paused: boolean;
+      id: string; phone: string; status: string; needs_attention?: boolean | null; ai_paused: boolean; ai_voice_paused: boolean;
       is_active_conversation: boolean;
       first_name: string | null; last_name: string | null; service_type: string | null; deleted_at: string | null;
       channel: string | null; messenger_psid: string | null; last_inbound_at: string | null;
@@ -191,6 +191,12 @@ export async function GET(req: NextRequest) {
     // Cancel steps for terminal leads — shared list, BOTH status vocabularies
     // ("lost" and "closed_lost"); the old three-value check let follow-ups
     // keep firing after an SMS opt-out (audit C8)
+    // Tagged "needs attention": the lead is with a person, whatever stage it is
+    // in. No automated follow-up reaches it (hand-offs never restart on their own).
+    if (lead.needs_attention === true || lead.status === "needs_attention") {
+      await cancelStep(supabase, step.id, "lead is tagged needs attention", stats)
+      continue
+    }
     if (isTerminalLeadStatus(lead.status)) {
       await cancelStep(supabase, step.id, "lead status is terminal", stats)
       continue

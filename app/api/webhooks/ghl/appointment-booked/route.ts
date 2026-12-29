@@ -77,7 +77,9 @@ export async function POST(req: NextRequest) {
         cancelled_at: new Date().toISOString(),
         cancellation_reason: "Cancelled on the GoHighLevel calendar",
       }).eq("id", existing.id)
-      await db.from("leads").update({ status: "needs_attention" }).eq("id", lead.id)
+      // Nothing is booked any more: back to the conversation stage, tagged for a person.
+      await db.from("leads").update({ status: "active_conversation", needs_attention: true }).eq("id", lead.id).eq("status", "appointment_booked")
+      await db.from("leads").update({ needs_attention: true }).eq("id", lead.id)
     }
     return NextResponse.json({ ok: true, cancelled: true })
   }

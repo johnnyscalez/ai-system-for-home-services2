@@ -1,5 +1,7 @@
 "use client"
 
+import { needsAttention as hasAttentionTag } from "@/lib/lead-status"
+
 // The Leads page body. Owns the live lead list (realtime + 20s poll, see
 // components/leads/live.ts) and hands it to the board and the table, so a new
 // lead, a status the assistant just changed, an added or a deleted lead all
@@ -24,7 +26,7 @@ export function LeadsWorkspace({
   initialStatus: string | null
 }) {
   const { leads, setLeads, nowMs } = useCompanyLeads(companyId, initialLeads)
-  const needsAttention = leads.filter((l) => (l.status as string) === "needs_attention").length
+  const needsAttention = leads.filter((l) => hasAttentionTag(l)).length
 
   return (
     <div className="p-6 space-y-4">

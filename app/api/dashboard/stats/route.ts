@@ -81,12 +81,13 @@ export async function GET(req: NextRequest) {
       .eq("company_id", companyId)
       .eq("excluded_from_stats", false)
       .is("deleted_at", null)
-      .not("status", "in", '("closed","closed_won","closed_lost","lost","unqualified","appointment_booked","measure_done","quote_sent","needs_attention")')
+      .not("status", "in", '("closed","closed_won","closed_lost","lost","unqualified","appointment_booked","measure_done","quote_sent")')
+      .eq("needs_attention", false)
       .lt("last_inbound_at", new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString()),
     // Current needs-attention
     supabase.from("leads").select("*", { count: "exact", head: true }).eq("company_id", companyId)
       .eq("excluded_from_stats", false)
-      .is("deleted_at", null).eq("status", "needs_attention"),
+      .is("deleted_at", null).eq("needs_attention", true),
     // Closed deals with revenue in the period
     (() => {
       let q = supabase.from("leads").select("deal_value, refund_amount").eq("company_id", companyId)

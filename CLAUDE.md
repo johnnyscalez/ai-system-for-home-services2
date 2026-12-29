@@ -69,6 +69,7 @@ Next.js 16 App Router, TypeScript strict, Tailwind v4 + shadcn/ui, Framer Motion
 - Prompts reduce how often a failure fires; only code guards are the promise. Add a deterministic guard, not a prompt line, for anything that must never happen.
 - The AI never diagnoses and never quotes job prices; only the service-call fee policy. It never claims to be a person and says plainly it is an AI whenever asked; since 2026-12-15 the flooring opener introduces it by name and company only ("it's Mia with Superior Floor Care", Jonathan's call). Gas/CO/smoke is a hard-coded 911 interrupt.
 - Test endpoints under `app/api/test/*` hit real companies and spend credits; they are unauthenticated. `app/api/dev/fix-user` is a password-reset backdoor and must be removed.
+- "Needs attention" is a tag on a lead (`leads.needs_attention`), never a pipeline stage (Jonathan, 2026-12-29). A hand-off sets the tag and the lead stays in its real stage; never write `status = "needs_attention"` (a database trigger turns it into the tag anyway). Read it with `needsAttention()` from `lib/lead-status.ts`. Tagged leads get no automated follow-ups.
 - Agent writing style: no dashes, no asterisks, relaxed everyday tone, ranges as "8 to 11am". Enforced by `sanitizeAgentText`.
 
 ## Design

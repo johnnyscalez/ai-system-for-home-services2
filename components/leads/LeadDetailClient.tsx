@@ -22,6 +22,7 @@ import { EditLeadDetails } from "@/components/leads/EditLeadDetails"
 import { LeadPropertyImage } from "@/components/leads/LeadPropertyImage"
 import { LeadProjectDetails, leadAdSource } from "@/components/leads/LeadProjectDetails"
 import { LeadStatusControl, LeadNextSteps } from "@/components/leads/LeadStatusControl"
+import { AttentionTag } from "@/components/leads/AttentionTag"
 import { useVisiblePoll } from "@/components/leads/live"
 import { createClient } from "@/lib/supabase"
 import { formatDistanceToNow, cn } from "@/lib/utils"
@@ -39,6 +40,7 @@ export type LeadRecord = {
   zip: string | null
   source: string | null
   status: string
+  needs_attention?: boolean | null
   notes: string | null
   job_type: string | null
   metadata: Record<string, unknown> | null
@@ -188,6 +190,7 @@ export function LeadDetailClient({
               Replying now
             </Badge>
           )}
+          <AttentionTag lead={lead} onLeadChange={patchLead} />
           <LeadStatusControl lead={lead} onLeadChange={patchLead} />
           <DeleteLeadButton
             leadId={leadId}

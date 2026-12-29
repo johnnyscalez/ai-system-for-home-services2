@@ -106,13 +106,16 @@ export async function reseedRepliedNotBooked(
   // closed_lost (opt-out, decline); scheduling from the stale pre-turn status
   // re-armed follow-ups for a lead who just said no (audit C8).
   const { data: postTurn } = await supabase
-    .from("leads").select("status, ai_paused").eq("id", leadId).single()
+    .from("leads").select("status, ai_paused, needs_attention").eq("id", leadId).single()
   const postStatus = (postTurn?.status as string | undefined) ?? ""
+  // Tagged "needs attention": the lead is with a person. No nurture is re-armed,
+  // whatever stage it is in (hand-offs never restart on their own).
+  const withPerson = postTurn?.needs_attention === true || postStatus === "needs_attention"
 
   // Quote stage: the lead is past booking, so the "replied but did not book"
   // nurture makes no sense, and the quote chase must survive a reply (it only
   // stops on signed / lost / opt-out, which cancel every pending step elsewhere).
-  if (isPostMeasureStatus(postStatus) && !postTurn?.ai_paused) {
+  if (isPostMeasureStatus(postStatus) && !postTurn?.ai_paused && !withPerson) {
     await supabase.from("sequences")
       .update({ status: "cancelled" })
       .eq("lead_id", leadId).eq("sequence_type", "replied_not_booked").eq("status", "pending")
@@ -123,6 +126,7 @@ export async function reseedRepliedNotBooked(
     action?.type !== "book_appointment" &&
     !(action?.type === "update_status" && ["closed_lost", "needs_attention"].includes(action?.status ?? "")) &&
     !postTurn?.ai_paused &&
+    !withPerson &&
     !skip.includes(postStatus)
 
   if (!shouldSchedule) {

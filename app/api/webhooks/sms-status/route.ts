@@ -84,7 +84,7 @@ export async function POST(req: NextRequest) {
       const { data: l2 } = await db.from("leads").select("notes, status").eq("id", conv.lead_id).single()
       if (l2 && !["appointment_booked", "closed_won", "closed_lost", "lost"].includes(l2.status)) {
         await db.from("leads").update({
-          status: "needs_attention",
+          needs_attention: true,
           notes: [l2.notes, `⚠️ ${reason} — call this lead manually.`].filter(Boolean).join(" | "),
         }).eq("id", conv.lead_id)
       }

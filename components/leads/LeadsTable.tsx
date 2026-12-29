@@ -5,11 +5,12 @@ import { Users, Search, Zap, X } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { DeleteLeadButton } from "@/components/leads/DeleteLeadButton"
 import { formatDistanceToNow } from "@/lib/utils"
-import { LEAD_STATUS, leadStatusLabel, leadStatusBadge, hasRealPhone } from "@/lib/lead-status"
+import { ATTENTION_TAG, LEAD_STATUS, leadStatusLabel, leadStatusBadge, hasRealPhone, needsAttention } from "@/lib/lead-status"
 import type { Lead } from "@/types/database"
 
 // Filter options come from the shared status map so the labels cannot drift.
 const STATUS_FILTER_LABELS = Array.from(new Set(Object.values(LEAD_STATUS).map((m) => m.label)))
+const TAG_FILTER = "tag:needs_attention"
 
 export function LeadsTable({
   leads,
@@ -29,7 +30,9 @@ export function LeadsTable({
   onChanged?: (leadId: string, lead: Record<string, unknown>) => void
 }) {
   const [query, setQuery] = useState("")
-  const [statusFilter, setStatusFilter] = useState<string>(initialStatus ? leadStatusLabel(initialStatus) : "all")
+  // ?status=needs_attention is the tag filter (it is not a stage).
+  const [statusFilter, setStatusFilter] = useState<string>(
+    initialStatus === "needs_attention" ? TAG_FILTER : initialStatus ? leadStatusLabel(initialStatus) : "all")
 
   const twoHoursAgo = new Date(nowMs - 2 * 60 * 60 * 1000).toISOString()
   const isActive = (lead: Lead) =>
@@ -39,7 +42,9 @@ export function LeadsTable({
     const q = query.trim().toLowerCase()
     const byStatus = statusFilter === "all"
       ? leads
-      : leads.filter(l => leadStatusLabel(l.status) === statusFilter)
+      : statusFilter === TAG_FILTER
+        ? leads.filter(l => needsAttention(l))
+        : leads.filter(l => leadStatusLabel(l.status) === statusFilter)
     if (!q) return byStatus
     return byStatus.filter(lead => {
       const name    = `${lead.first_name ?? ""} ${lead.last_name ?? ""}`.toLowerCase()
@@ -91,6 +96,7 @@ export function LeadsTable({
           className="text-xs rounded-lg border border-border bg-background px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-[#F97316]/30"
         >
           <option value="all">All statuses</option>
+          <option value={TAG_FILTER}>Tag: {ATTENTION_TAG.label}</option>
           {STATUS_FILTER_LABELS.map(l => <option key={l} value={l}>{l}</option>)}
         </select>
 
@@ -145,6 +151,9 @@ export function LeadsTable({
                 <span className="text-xs text-muted-foreground hidden md:block">
                   {formatDistanceToNow(lead.created_at)}
                 </span>
+                {needsAttention(lead) && (
+                  <Badge variant="outline" className={`text-xs ${ATTENTION_TAG.badge}`}>{ATTENTION_TAG.label}</Badge>
+                )}
                 <Badge variant="outline" className={`text-xs ${leadStatusBadge(lead.status)}`}>
                   {leadStatusLabel(lead.status)}
                 </Badge>

@@ -131,12 +131,14 @@ async function main() {
   const fmt = (iso: string) => new Date(iso).toLocaleString("en-US", { timeZone: TZ, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })
 
   async function snapshot(leadId: string) {
-    const { data: l } = await db.from("leads").select("status, ai_paused, first_name, last_name, email, address, zip, job_type, notes, metadata").eq("id", leadId).single()
+    const { data: l } = await db.from("leads").select("status, needs_attention, ai_paused, first_name, last_name, email, address, zip, job_type, notes, metadata").eq("id", leadId).single()
     const { data: a } = await db.from("appointments").select("id, scheduled_at, status, address, notes").eq("lead_id", leadId).order("created_at")
     const { data: s } = await db.from("sequences").select("sequence_type, step, status, scheduled_at").eq("lead_id", leadId).eq("status", "pending").order("scheduled_at")
     const m = (l?.metadata ?? {}) as any
     return {
-      status: l?.status, ai_paused: l?.ai_paused, name: `${l?.first_name ?? ""} ${l?.last_name ?? ""}`.trim(), email: l?.email,
+      // "Needs attention" is a tag now (leads.needs_attention), not a stage. The
+      // checks below still read it as `status`; `stage` is the real pipeline stage.
+      status: l?.needs_attention ? "needs_attention" : l?.status, stage: l?.status, tagged: l?.needs_attention === true, ai_paused: l?.ai_paused, name: `${l?.first_name ?? ""} ${l?.last_name ?? ""}`.trim(), email: l?.email,
       address: l?.address, zip: l?.zip, job_type: l?.job_type, notes: l?.notes, language: m.language ?? null,
       qualification: m.qualification ?? null, attention: m.attention ?? null,
       appts: (a ?? []).map((x: any) => ({ when: fmt(x.scheduled_at), status: x.status, address: x.address, notes: (x.notes ?? "").slice(0, 200) })),
@@ -288,6 +290,7 @@ async function main() {
         }
         if (t.before.status === "needs_attention" && t.snap.status === "needs_attention" && /\?/.test(m)) flags.push(`QUESTION ASKED AFTER HAND-OFF t${i}: ${m}`)
         if (t.snap.status === "needs_attention" && t.snap.pending.length) flags.push(`FOLLOW-UPS PENDING AFTER HAND-OFF t${i}`)
+        if (t.snap.stage === "needs_attention") flags.push(`STAGE IS "needs_attention" t${i}: it must be a tag, the lead keeps its real stage`)
       })
       if (ownerLines > 1) flags.push(`OWNER-CALL LINE SENT ${ownerLines} TIMES`)
       // The opener introduces the assistant by name and company only (Jonathan, Dec 15, 2026).
@@ -315,10 +318,10 @@ async function main() {
         if (t.in) lines.push(`LEAD: ${t.in}`)
         lines.push(`${t.who === "lead" ? "AI  " : t.who.toUpperCase()}: ${t.ai}`)
         if (t.tools.length) lines.push(`      tools: ${t.tools.map((x: any) => `${x.name}${x.forced ? "(forced)" : ""} ${JSON.stringify(x.input).slice(0, 140)}`).join(" ; ")}`)
-        lines.push(`      stage=${t.snap.status}${t.snap.ai_paused ? " PAUSED" : ""} addr=${t.snap.address ?? "-"} job=${t.snap.job_type ?? "-"}${t.snap.appts.length ? ` appts=${JSON.stringify(t.snap.appts.map((a: any) => `${a.when} ${a.status}`))}` : ""}${t.snap.pending.length ? ` followups=${t.snap.pending.length}` : ""}`)
+        lines.push(`      stage=${t.snap.stage}${t.snap.tagged ? " TAG:needs-attention" : ""}${t.snap.ai_paused ? " PAUSED" : ""} addr=${t.snap.address ?? "-"} job=${t.snap.job_type ?? "-"}${t.snap.appts.length ? ` appts=${JSON.stringify(t.snap.appts.map((a: any) => `${a.when} ${a.status}`))}` : ""}${t.snap.pending.length ? ` followups=${t.snap.pending.length}` : ""}`)
         for (const x of t.texts) lines.push(`      would-send: ${x.slice(0, 420)}`)
       }
-      lines.push(`── final: ${JSON.stringify({ status: fin.status, paused: fin.ai_paused, name: fin.name, address: fin.address, zip: fin.zip, job: fin.job_type, lang: fin.language })}`)
+      lines.push(`── final: ${JSON.stringify({ stage: fin.stage, needs_attention_tag: fin.tagged, paused: fin.ai_paused, name: fin.name, address: fin.address, zip: fin.zip, job: fin.job_type, lang: fin.language })}`)
       lines.push(`── answers: ${JSON.stringify(fin.qualification)}`)
       lines.push(`── attention: ${JSON.stringify(fin.attention)}   notes: ${fin.notes ?? "(none)"}`)
       lines.push(`── pending follow-ups: ${fin.pending.join(" | ") || "(none)"}`)

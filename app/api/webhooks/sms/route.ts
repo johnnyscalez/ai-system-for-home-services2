@@ -459,7 +459,7 @@ export async function POST(req: NextRequest) {
       })
     } catch { /* absolute last resort — ignore */ }
     try {
-      await supabase.from("leads").update({ status: "needs_attention" }).eq("id", lead.id)
+      await supabase.from("leads").update({ needs_attention: true }).eq("id", lead.id)
         .not("status", "in", "(appointment_booked,closed_won,closed,measure_done,quote_sent)")
       const name = `${lead.first_name ?? ""} ${lead.last_name ?? ""}`.trim() || normalizedFrom
       notifyNeedsAttention(companyId, `${name}: the assistant could not reply, please text them back`, normalizedFrom, lead.id).catch(() => {})

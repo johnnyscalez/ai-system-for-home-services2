@@ -16,7 +16,7 @@ import { CloseDealModal } from "./CloseDealModal"
 import {
   QuoteSentDialog, MarkLostDialog, postLeadStatus, postCloseDeal,
 } from "./LeadStatusControl"
-import { PIPELINE_COLUMNS, pipelineColumnOf, type PipelineColumn } from "@/lib/lead-status"
+import { ATTENTION_TAG, PIPELINE_COLUMNS, needsAttention, pipelineColumnOf, type PipelineColumn } from "@/lib/lead-status"
 import { cn } from "@/lib/utils"
 import type { Lead } from "@/types/database"
 
@@ -101,6 +101,11 @@ function LeadCard({ lead, nowMs, isDragging = false }: { lead: Lead; nowMs: numb
           {Number.isFinite(quoteAmount) && quoteAmount > 0 ? `Quote $${quoteAmount.toLocaleString()}` : "Quote sent"}
         </span>
       )}
+      {needsAttention(lead) && (
+        <span className={cn("inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border mb-2 mr-1", ATTENTION_TAG.badge)}>
+          <AlertTriangle className="w-2.5 h-2.5" /> {ATTENTION_TAG.label}
+        </span>
+      )}
       {status === "unqualified" && (
         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-50 text-slate-500 border border-slate-200 mb-2">
           Unqualified
@@ -148,7 +153,6 @@ function DraggableLead({ lead, nowMs }: { lead: Lead; nowMs: number }) {
 function DroppableColumn({ column, leads, nowMs }: { column: PipelineColumn; leads: Lead[]; nowMs: number }) {
   const { setNodeRef, isOver } = useDroppable({ id: column.key })
   const isSignedCol = column.key === "signed"
-  const isAttentionCol = column.key === "needs_attention"
 
   return (
     <div
@@ -159,16 +163,12 @@ function DroppableColumn({ column, leads, nowMs }: { column: PipelineColumn; lea
           ? isSignedCol
             ? "bg-green-50 ring-2 ring-green-500/40"
             : "bg-[#FFF3EC] ring-2 ring-[#F97316]/30"
-          : isAttentionCol && leads.length > 0
-            ? "bg-red-50"
-            : "bg-[#F5F4F2]"
+          : "bg-[#F5F4F2]"
       )}
     >
       {/* Column header */}
       <div className="flex items-center gap-2 mb-2 px-1 shrink-0">
-        {isAttentionCol && leads.length > 0
-          ? <AlertTriangle className="w-3 h-3 text-red-600 shrink-0" />
-          : <div className={cn("w-2 h-2 rounded-full shrink-0", column.dot)} />}
+        <div className={cn("w-2 h-2 rounded-full shrink-0", column.dot)} />
         <span className={cn("text-xs font-bold truncate flex-1", column.color)}>{column.label}</span>
         <span className="text-[10px] text-[#78716C] bg-white rounded-full px-1.5 py-0.5 border border-[#E7E5E4] shrink-0 tabular-nums">
           {leads.length}

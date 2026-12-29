@@ -573,13 +573,13 @@ export async function syncMessengerHistory(
           .gt("scheduled_at", new Date().toISOString()).limit(1)
         const hasUpcoming = (upcoming ?? []).length > 0
         await db.from("leads")
-          .update(hasUpcoming ? { ai_paused: true } : { ai_paused: true, status: "needs_attention" })
+          .update(hasUpcoming ? { ai_paused: true } : { ai_paused: true, needs_attention: true })
           .eq("id", leadId)
         try {
           const { notifyNeedsAttention } = await import("@/lib/notifications")
           notifyNeedsAttention(companyId, `${cur.first_name ?? "Messenger lead"} — a team member is in the thread, AI paused`, cur.phone ?? "", leadId).catch(() => {})
         } catch { /* notification is best-effort */ }
-        console.log(`[messenger] sync found a rep in lead ${leadId}'s thread after the AI's last message — AI paused${hasUpcoming ? ", booked status KEPT (upcoming visit)" : ", status → needs_attention"}`)
+        console.log(`[messenger] sync found a rep in lead ${leadId}'s thread after the AI's last message — AI paused${hasUpcoming ? ", booked status KEPT (upcoming visit)" : ", tagged needs attention"}`)
       }
     }
   }

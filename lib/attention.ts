@@ -2,13 +2,18 @@
  * "Needs attention": the owner's text when a lead is handed to a person.
  *
  * Anything can hand a lead to a person (the assistant, a failed Facebook lead,
- * an engine error, the owner by hand). The lead's status becomes
- * needs_attention and its pending follow-ups are cancelled. Before this file,
- * several of those paths never texted the owner at all.
+ * an engine error, the owner by hand). The lead gets the "needs attention" TAG
+ * (leads.needs_attention = true) and its pending follow-ups are cancelled.
+ *
+ * It is a tag, not a pipeline stage (Jonathan, 2026-12-29): the lead stays in
+ * the stage it is really in (New, In conversation, Quote out...). A database
+ * trigger (leads_needs_attention_is_a_tag) turns any write of the retired
+ * status "needs_attention" into the tag, so no code path can put a lead in a
+ * stage by that name again.
  *
  * The lead stays with a person from there: nothing restarts its follow-ups on
- * its own (Jonathan, 2026-11-25). It leaves needs_attention only when someone
- * books it, changes its status, or turns the assistant back on.
+ * its own (Jonathan, 2026-11-25). The tag comes off only when the lead books,
+ * is closed or lost, or a person removes it.
  *
  * The bookkeeping lives on the lead, in metadata.attention:
  *   since         when the episode started
@@ -17,8 +22,8 @@
  *
  * sweepAttention() runs every minute from the follow-up cron. It is the
  * guarantee; the direct texts sent at the moment of a hand-off are only faster.
- *   1. ALERT   a lead in needs_attention the owner has not been texted about
- *   2. CLEAR   a lead that left needs_attention closes its episode
+ *   1. ALERT   a tagged lead the owner has not been texted about
+ *   2. CLEAR   a lead whose tag came off closes its episode
  */
 
 import { isPlaceholderPhone } from "@/lib/twilio"
@@ -62,6 +67,14 @@ type LeadRow = {
 
 const LEAD_COLUMNS = "id, company_id, first_name, last_name, phone, updated_at, metadata"
 
+/** PostgREST filter: the lead carries the tag (or a row still has the retired status). */
+export const TAGGED = "needs_attention.eq.true,status.eq.needs_attention"
+
+/** Put the "needs attention" tag on a lead. The stage (status) is left alone. */
+export async function tagNeedsAttention(db: Db, leadId: string, extra: Record<string, unknown> = {}): Promise<void> {
+  await db.from("leads").update({ needs_attention: true, ...extra }).eq("id", leadId)
+}
+
 function attentionOf(meta: Record<string, unknown> | null | undefined): Attention {
   return { ...((meta?.attention as Attention | undefined) ?? {}) }
 }
@@ -91,7 +104,7 @@ function leadName(l: Pick<LeadRow, "first_name" | "last_name" | "phone">): strin
 async function alertNew(db: Db, now: Date, scope: Scope): Promise<number> {
   const { data } = await scoped(db
     .from("leads").select(LEAD_COLUMNS)
-    .eq("status", "needs_attention").is("deleted_at", null)
+    .or(TAGGED).is("deleted_at", null)
     .is("metadata->attention->>alerted_at", null), scope)
     .limit(25)
   let sent = 0
@@ -125,14 +138,14 @@ async function alertNew(db: Db, now: Date, scope: Scope): Promise<number> {
 async function clearFinished(db: Db, scope: Scope): Promise<number> {
   const { data } = await scoped(db
     .from("leads").select("id, status, metadata")
-    .neq("status", "needs_attention")
+    .eq("needs_attention", false).neq("status", "needs_attention")
     .not("metadata->attention", "is", null), scope)
     .limit(50)
   let cleared = 0
   for (const lead of (data ?? []) as Array<Pick<LeadRow, "id" | "metadata">>) {
     const meta = { ...(lead.metadata ?? {}) }
     delete meta.attention
-    await db.from("leads").update({ metadata: meta }).eq("id", lead.id).neq("status", "needs_attention")
+    await db.from("leads").update({ metadata: meta }).eq("id", lead.id).eq("needs_attention", false).neq("status", "needs_attention")
     cleared++
   }
   return cleared

@@ -1520,10 +1520,21 @@ What to do instead: Tell the lead what the system found RIGHT NOW. If there are 
     const legacyMap: Record<string, string> = {
       qualified: "qualified",
       closed_lost: "lost",
-      needs_attention: "needs_attention",
       returning_client: "contacted",
     }
     try {
+      // "Needs attention" is a tag, not a stage: the lead keeps the stage it is in.
+      if (status === "needs_attention") {
+        await supabase.from("leads")
+          .update({ needs_attention: true, last_message_at: new Date().toISOString() })
+          .eq("id", leadId)
+        // The reason rides along to the owner's "Needs attention" text (lib/notifications.ts).
+        if (typeof reason === "string" && reason.trim()) {
+          const { markAttention } = await import("@/lib/attention")
+          await markAttention(supabase, leadId, { reason: reason.trim().slice(0, 140) })
+        }
+        return
+      }
       const next = legacyMap[status] ?? status
       // A booked lead must never slide back to a discovery-stage status just
       // because the model calls update_lead_status("qualified") on a
@@ -1543,11 +1554,6 @@ What to do instead: Tell the lead what the system found RIGHT NOW. If there are 
         .from("leads")
         .update({ status: next, last_message_at: new Date().toISOString() })
         .eq("id", leadId)
-      // The reason rides along to the owner's "Needs attention" text (lib/notifications.ts).
-      if (next === "needs_attention" && typeof reason === "string" && reason.trim()) {
-        const { markAttention } = await import("@/lib/attention")
-        await markAttention(supabase, leadId, { reason: reason.trim().slice(0, 140) })
-      }
     } catch (err) {
       console.error("[ai-engine] update_lead_status write failed:", err)
     }
@@ -2626,7 +2632,7 @@ export async function buildConsentRecap(
 ): Promise<string> {
   const { data: lead } = await supabase
     .from("leads")
-    .select("first_name, address, zip, selected_slots, job_type, metadata, timezone, status")
+    .select("first_name, address, zip, selected_slots, job_type, metadata, timezone, status, needs_attention")
     .eq("id", leadId).maybeSingle()
   const slots = Object.values((lead?.selected_slots ?? {}) as Record<string, { iso?: string }>)
     .map((s) => s.iso).filter(Boolean) as string[]
@@ -2636,7 +2642,7 @@ export async function buildConsentRecap(
   // to a person). Say what is true for where this lead stands instead.
   if (slots.length === 0) {
     const who = (lead?.first_name as string | null)?.trim()
-    if (lead?.status === "needs_attention") return `Thanks${who ? `, ${who}` : ""}. Someone from our team will be in touch with you directly.`
+    if (lead?.needs_attention === true || lead?.status === "needs_attention") return `Thanks${who ? `, ${who}` : ""}. Someone from our team will be in touch with you directly.`
     const next = await planTurn(supabase, leadId, companyId, "", { skipRead: true }).catch(() => null)
     return `Nothing is booked yet${who ? `, ${who}` : ""}. ${next?.ask?.question ?? "Want me to find you a time for the measure?"}`
   }
@@ -2734,8 +2740,8 @@ async function flagCallRequestForOffice(
 ): Promise<void> {
   try {
     const { data: ld } = await supabase.from("leads").select("first_name, phone, status").eq("id", leadId).single()
-    if (ld && !["appointment_booked", "closed_won", "closed_lost", "lost", "needs_attention"].includes(ld.status as string)) {
-      await supabase.from("leads").update({ status: "needs_attention" }).eq("id", leadId)
+    if (ld && !["appointment_booked", "closed_won", "closed_lost", "lost"].includes(ld.status as string)) {
+      await supabase.from("leads").update({ needs_attention: true }).eq("id", leadId)
     }
     const { notifyNeedsAttention } = await import("@/lib/notifications")
     await notifyNeedsAttention(companyId, `${ld?.first_name ?? "Lead"} asked for a phone call, needs a rep to call them`, ld?.phone ?? "", leadId).catch(() => {})
@@ -3105,7 +3111,7 @@ async function processAndSaveCore(
     if (looksLikeInternalReasoning(result.response)) {
       console.error(`[ai-engine] REASONING LEAK BLOCKED for lead ${leadId}: ${result.response.slice(0, 200)}`)
       await supabase.from("leads")
-        .update({ status: "needs_attention", ai_paused: true }).eq("id", leadId)
+        .update({ needs_attention: true, ai_paused: true }).eq("id", leadId)
       try {
         const { notifyNeedsAttention } = await import("@/lib/notifications")
         const { data: ld } = await supabase.from("leads").select("first_name, phone").eq("id", leadId).single()
@@ -3317,7 +3323,7 @@ async function processAndSaveCore(
             await supabase.from("conversations").update({ body: hold.text }).eq("id", outboundConversationId)
           }
           if (hold.escalate) {
-            await supabase.from("leads").update({ status: "needs_attention" }).eq("id", leadId)
+            await supabase.from("leads").update({ needs_attention: true }).eq("id", leadId)
             return { response: hold.text, action: { type: "update_status", status: "needs_attention" }, outboundConversationId }
           }
           return { response: hold.text, action: undefined, outboundConversationId }
@@ -3349,7 +3355,7 @@ async function processAndSaveCore(
             const { data: noteRow } = await supabase.from("leads").select("notes").eq("id", leadId).maybeSingle()
             const note = `Not booked by the assistant: ${verdict.reason || "matches something the company does not book"}`
             await supabase.from("leads").update({
-              status: "needs_attention",
+              needs_attention: true,
               notes: noteRow?.notes ? `${noteRow.notes} | ${note}` : note,
             }).eq("id", leadId)
             return { response: handoff, action: { type: "update_status", status: "needs_attention" }, outboundConversationId }
@@ -3957,15 +3963,17 @@ async function processAndSaveCore(
       const legacyMap: Record<string, string> = {
         qualified: "qualified",
         closed_lost: "lost",
-        needs_attention: "needs_attention",
         returning_client: "contacted",
       }
       await supabase
         .from("leads")
-        .update({
-          status: legacyMap[result.action.status] ?? result.action.status,
-          last_message_at: new Date().toISOString(),
-        })
+        .update(result.action.status === "needs_attention"
+          // A tag, not a stage: the lead stays where it is in the pipeline.
+          ? { needs_attention: true, last_message_at: new Date().toISOString() }
+          : {
+            status: legacyMap[result.action.status] ?? result.action.status,
+            last_message_at: new Date().toISOString(),
+          })
         .eq("id", leadId)
 
     } else if (result.action.type === "request_callback") {
@@ -4083,7 +4091,7 @@ async function processAndSaveCore(
     try {
       const { data: lead } = await supabase
         .from("leads")
-        .select("status, metadata, job_type")
+        .select("status, needs_attention, metadata, job_type")
         .eq("id", leadId)
         .single()
 
@@ -4092,6 +4100,7 @@ async function processAndSaveCore(
         !!lead &&
         !isTerminalLeadStatus(lead.status) &&
         !isPostMeasureStatus(lead.status) &&
+        lead.needs_attention !== true &&
         !["qualified", "needs_attention", "cold"].includes(lead.status)
 
       if (openToVerdict) {

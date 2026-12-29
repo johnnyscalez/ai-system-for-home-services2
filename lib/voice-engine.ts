@@ -858,7 +858,7 @@ export async function executeTool(
           .then(async (ok) => {
             if (ok) return
             console.error(`[voice] booking ${aptId} failed policy audit (tech=${techId} zip=${zip} at=${scheduledAtFinal})`)
-            await db.from("leads").update({ status: "needs_attention" }).eq("id", session.lead_id)
+            await db.from("leads").update({ needs_attention: true }).eq("id", session.lead_id)
             const { data: aptRow } = await db.from("appointments").select("notes").eq("id", aptId).maybeSingle()
             await db.from("appointments").update({
               notes: [aptRow?.notes, "⚠️ Voice booking outside policy (zip coverage / capacity / lead time) — office review needed."]
@@ -1029,7 +1029,7 @@ export async function executeTool(
           // spoken by the time tools run on a voice turn.
           if (!isCompleteServiceAddress(address ?? (leadRow?.address as string | null))) {
             console.error(`[voice] booking ${apt.id} has no full street address (have: ${JSON.stringify(address ?? leadRow?.address ?? null)})`)
-            await db.from("leads").update({ status: "needs_attention" }).eq("id", session.lead_id)
+            await db.from("leads").update({ needs_attention: true }).eq("id", session.lead_id)
             const { data: aptRow } = await db.from("appointments").select("notes").eq("id", apt.id).maybeSingle()
             await db.from("appointments").update({
               notes: [aptRow?.notes, "⚠️ No full street address on file — collect it before dispatch."].filter(Boolean).join(" | "),
@@ -1224,7 +1224,10 @@ export async function executeTool(
       // discovery stage (same guard as the SMS engine)
       const { statusDowngradeBlocked } = await import("@/lib/sequences")
       const { data: cur } = await db.from("leads").select("status").eq("id", session.lead_id).maybeSingle()
-      if (!(await statusDowngradeBlocked(db, session.lead_id, cur?.status, status))) {
+      if (status === "needs_attention") {
+        // A tag, not a stage: the lead stays where it is in the pipeline.
+        await db.from("leads").update({ needs_attention: true, last_message_at: new Date().toISOString() }).eq("id", session.lead_id)
+      } else if (!(await statusDowngradeBlocked(db, session.lead_id, cur?.status, status))) {
         await db.from("leads").update({ status, last_message_at: new Date().toISOString() }).eq("id", session.lead_id)
       }
       await updateSession(session.call_sid, { stage: status === "closed_lost" ? "closing" : session.stage })
@@ -1233,7 +1236,7 @@ export async function executeTool(
 
     case "transfer_to_human": {
       const { reason, summary } = tool.input as { reason: string; summary: string }
-      await db.from("leads").update({ status: "needs_attention", last_message_at: new Date().toISOString() }).eq("id", session.lead_id)
+      await db.from("leads").update({ needs_attention: true, last_message_at: new Date().toISOString() }).eq("id", session.lead_id)
       await updateSession(session.call_sid, { stage: "transferred", status: "transferred" })
       return { type: "transfer", reason, summary }
     }
