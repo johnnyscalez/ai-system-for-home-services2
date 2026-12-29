@@ -1,16 +1,15 @@
 import { NextRequest, NextResponse } from "next/server"
 import { createServerSupabaseClient, createServiceRoleClient } from "@/lib/supabase-server"
-import { stopAllSequences } from "@/lib/sequences"
 
 /**
  * Put the "needs attention" tag on a lead, or take it off, by hand.
  *
  * The tag is not a pipeline stage: the lead's status is never touched here.
- *   on  → tagged, pending follow-ups stop (the lead is with a person). No owner
- *         text: the owner does not need to hear about their own click.
- *   off → the tag and its bookkeeping come off. Follow-ups are NOT restarted
- *         (hand-offs never restart on their own); the assistant answers the
- *         lead's next message as usual.
+ *   on  → tagged. No owner text: the owner does not need to hear about their
+ *         own click.
+ *   off → the tag and its bookkeeping come off.
+ * Follow-ups are not touched either way: they run until the measure is booked.
+ * Pausing the assistant (or texting the lead yourself) is what stops them.
  */
 async function setTag(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
@@ -40,7 +39,6 @@ async function setTag(req: NextRequest, { params }: { params: Promise<{ id: stri
   const { data: updated, error } = await db
     .from("leads").update({ needs_attention: body.on, metadata: meta }).eq("id", id).select().single()
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  if (body.on) await stopAllSequences(db, id).catch((e) => console.error(`[leads/${id}/attention] could not stop follow-ups:`, e))
   return NextResponse.json({ lead: updated })
 }
 

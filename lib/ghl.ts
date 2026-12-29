@@ -240,6 +240,50 @@ export async function ensureLeadGhlContact(
 }
 
 /**
+ * Texts in this lead's GHL thread that our records do not have: something a
+ * person typed straight into GHL, or a reply whose webhook never arrived. Only
+ * since the lead came in (a contact on a shared location can have older, unrelated
+ * history). Empty when the company is not on GHL or the lookup fails.
+ */
+export async function textsOutsideOurRecords(
+  companyId: string,
+  leadId: string
+): Promise<Array<{ direction: string; body: string; created_at: string; sent_by: string }>> {
+  try {
+    const db = createServiceRoleClient()
+    const [link, { data: lead }, { data: ours }] = await Promise.all([
+      ensureLeadGhlContact(companyId, leadId),
+      db.from("leads").select("created_at").eq("id", leadId).maybeSingle(),
+      db.from("conversations").select("body, twilio_sid").eq("lead_id", leadId).order("created_at", { ascending: false }).limit(500),
+    ])
+    if (!link || !lead) return []
+    const get = async (path: string) => {
+      const res = await fetch(`${GHL_BASE}${path}`, { headers: headers(link.conn), signal: AbortSignal.timeout(10_000) })
+      if (!res.ok) throw new Error(`${path.split("?")[0]} answered ${res.status}`)
+      return res.json()
+    }
+    const found = await get(`/conversations/search?locationId=${link.conn.location_id}&contactId=${link.contactId}`)
+    const plain = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "")
+    const ids = new Set((ours ?? []).map((m) => m.twilio_sid).filter(Boolean))
+    const bodies = new Set((ours ?? []).map((m) => plain(m.body ?? "")))
+    const out: Array<{ direction: string; body: string; created_at: string; sent_by: string }> = []
+    for (const c of (found?.conversations ?? []) as Array<{ id: string }>) {
+      const page = await get(`/conversations/${c.id}/messages?limit=100`)
+      for (const m of (page?.messages?.messages ?? []) as Array<{ id: string; body?: string; direction?: string; messageType?: string; dateAdded?: string }>) {
+        if (m.messageType !== "TYPE_SMS" || !m.body?.trim() || !m.dateAdded) continue
+        if (Date.parse(m.dateAdded) < Date.parse(lead.created_at)) continue
+        if (ids.has(m.id) || bodies.has(plain(m.body))) continue
+        out.push({ direction: m.direction === "inbound" ? "inbound" : "outbound", body: m.body, created_at: m.dateAdded, sent_by: "person" })
+      }
+    }
+    return out
+  } catch (err) {
+    console.error(`[ghl] could not read the thread of lead ${leadId}:`, err)
+    return []
+  }
+}
+
+/**
  * Text a phone that is not a lead (the owner's alerts: new lead, booked,
  * needs attention) through the company's GHL number. Used for a client whose
  * number lives in GHL, where FieldBuilt has no Twilio access to it. The

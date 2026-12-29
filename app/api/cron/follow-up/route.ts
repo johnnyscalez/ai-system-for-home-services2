@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { createServiceRoleClient } from "@/lib/supabase-server"
 import { processAndSave } from "@/lib/ai-engine"
 import { sendSMS, sendToLead, getTwilioClient } from "@/lib/twilio"
-import { isVoiceStep, voiceStepWithoutVoice, LAST_STEP, FOLLOW_UP_ANGLE, isTerminalLeadStatus, followUpEndHour } from "@/lib/sequences"
+import { isVoiceStep, voiceStepWithoutVoice, LAST_STEP, FOLLOW_UP_ANGLE, isTerminalLeadStatus, isPostMeasureStatus, followUpEndHour } from "@/lib/sequences"
 import { voiceEnabled } from "@/lib/voice-enabled"
 import { sweepAttention } from "@/lib/attention"
 
@@ -82,6 +82,8 @@ export async function GET(req: NextRequest) {
 
   const supabase = createServiceRoleClient()
   const now = new Date()
+  // A test run stays inside one company and does only the follow-up steps.
+  const onlyCompany = req.nextUrl.searchParams.get("company")
   const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "https://fieldbuiltai.com"
   if (!process.env.NEXT_PUBLIC_APP_URL) console.error("[cron/follow-up] NEXT_PUBLIC_APP_URL not set — voice callbacks will use fallback domain")
 
@@ -107,11 +109,13 @@ export async function GET(req: NextRequest) {
   }
 
   // ── Process pending sequence steps ─────────────────────────────────────────
-  const { data: dueSteps } = await supabase
+  let dueQuery = supabase
     .from("sequences")
     .select("*, leads(id, phone, status, needs_attention, ai_paused, ai_voice_paused, is_active_conversation, first_name, last_name, service_type, deleted_at, channel, messenger_psid, last_inbound_at)")
     .eq("status", "pending")
     .lte("scheduled_at", now.toISOString())
+  if (onlyCompany) dueQuery = dueQuery.eq("company_id", onlyCompany)
+  const { data: dueSteps } = await dueQuery
     .order("scheduled_at", { ascending: true })  // oldest-first so no step is skipped
     .limit(50)
 
@@ -155,7 +159,15 @@ export async function GET(req: NextRequest) {
     // With it off (the default) the step becomes a text, or is dropped when
     // another text already covers that morning. Decided here, at fire time, so
     // the switch also applies to rows inserted before it was flipped.
-    const scheduledAsVoice = isVoiceStep(step.sequence_type, step.step)
+    if (!serviceTypeCache.has(step.company_id)) {
+      const { data: co } = await supabase.from("companies").select("service_type").eq("id", step.company_id).maybeSingle()
+      serviceTypeCache.set(step.company_id, (co?.service_type as string | null) ?? null)
+    }
+    const contractor = serviceTypeCache.get(step.company_id) !== "fieldbuilt_sales"
+    // Contractors: everything before the measure is written from the conversation
+    // itself (lib/follow-up-writer.ts). A lead who replied is always texted.
+    const beforeMeasure = contractor && ["no_reply", "replied_not_booked"].includes(step.sequence_type)
+    const scheduledAsVoice = isVoiceStep(step.sequence_type, step.step) && !(contractor && step.sequence_type === "replied_not_booked")
     let voiceOn = voiceOnCache.get(step.company_id)
     if (voiceOn === undefined) {
       voiceOn = await voiceEnabled(step.company_id)
@@ -191,14 +203,19 @@ export async function GET(req: NextRequest) {
     // Cancel steps for terminal leads — shared list, BOTH status vocabularies
     // ("lost" and "closed_lost"); the old three-value check let follow-ups
     // keep firing after an SMS opt-out (audit C8)
-    // Tagged "needs attention": the lead is with a person, whatever stage it is
-    // in. No automated follow-up reaches it (hand-offs never restart on their own).
-    if (lead.needs_attention === true || lead.status === "needs_attention") {
+    // Tagged "needs attention": for a contractor the lead is still followed up
+    // until the measure is booked (Jonathan, 2026-12-29). The quote chase and the
+    // sales tenant still leave a tagged lead to the person who has it.
+    if (!beforeMeasure && !(contractor && step.sequence_type === "sms_retry") && (lead.needs_attention === true || lead.status === "needs_attention")) {
       await cancelStep(supabase, step.id, "lead is tagged needs attention", stats)
       continue
     }
     if (isTerminalLeadStatus(lead.status)) {
       await cancelStep(supabase, step.id, "lead status is terminal", stats)
+      continue
+    }
+    if (beforeMeasure && isPostMeasureStatus(lead.status)) {
+      await cancelStep(supabase, step.id, "the measure already happened", stats)
       continue
     }
 
@@ -252,6 +269,7 @@ export async function GET(req: NextRequest) {
     // proxy). Fixed offsets from an evening reply used to fire SMS at 3 AM
     // (adversarial finding 7). Steps outside the window stay pending and fire
     // on the first cron run inside it.
+    let companyTz = "America/New_York"
     {
       const { data: agentCfg } = await supabase
         .from("ai_agent_config")
@@ -260,20 +278,32 @@ export async function GET(req: NextRequest) {
         .single()
 
       const tz = agentCfg?.timezone ?? "America/New_York"
+      companyTz = tz
       const hourNow = parseInt(
         new Date().toLocaleString("en-US", { timeZone: tz, hour: "numeric", hour12: false }),
         10
       ) % 24
-      if (!serviceTypeCache.has(step.company_id)) {
-        const { data: co } = await supabase.from("companies").select("service_type").eq("id", step.company_id).maybeSingle()
-        serviceTypeCache.set(step.company_id, (co?.service_type as string | null) ?? null)
-      }
       const start = useVoice ? (agentCfg?.working_hours_start ?? 8) : 8
       // Contractors: no follow-up at or after 6 PM local, whatever the account's hours say.
       const end   = followUpEndHour(useVoice ? (agentCfg?.working_hours_end ?? 20) : 21, serviceTypeCache.get(step.company_id))
 
       if (hourNow < start || hourNow >= end) {
         // Outside allowed hours — leave the step pending, cron will retry
+        stats.deferred++
+        continue
+      }
+    }
+
+    // Booked in the meantime, or already texted today: settled without a model call.
+    if (beforeMeasure) {
+      const { followUpTiming } = await import("@/lib/follow-up-writer")
+      const timing = await followUpTiming(supabase, lead.id, step.sequence_type, companyTz, now)
+      if (timing && "cancel" in timing) {
+        await cancelStep(supabase, step.id, timing.cancel, stats)
+        continue
+      }
+      if (timing) {
+        await supabase.from("sequences").update({ scheduled_at: timing.until.toISOString() }).eq("id", step.id).eq("status", "pending")
         stats.deferred++
         continue
       }
@@ -398,6 +428,49 @@ export async function GET(req: NextRequest) {
             continue
           }
           response = storedBody
+        } else if (beforeMeasure) {
+          const { decideFollowUp, holdStep } = await import("@/lib/follow-up-writer")
+          const { textsOutsideOurRecords } = await import("@/lib/ghl")
+          // Someone texted the lead straight from GoHighLevel: a person has this
+          // conversation, and the assistant does not talk over them.
+          const extra = await textsOutsideOurRecords(step.company_id, lead.id)
+          if (extra.some((m) => m.direction === "outbound")) {
+            await supabase.from("sequences").update({ status: "cancelled" }).eq("lead_id", lead.id).eq("status", "pending").in("sequence_type", ["no_reply", "replied_not_booked"])
+            await cancelStep(supabase, step.id, "a person is texting this lead", stats)
+            continue
+          }
+          const waits = Number(stepMeta.waits ?? 0) || 0
+          const decision = await decideFollowUp(supabase, {
+            leadId: lead.id, companyId: step.company_id, now, waits, extra,
+            final: stepMeta.final === true || (step.sequence_type === "no_reply" && step.step >= LAST_STEP.no_reply),
+          })
+          if (decision.kind === "wait") {
+            // Not a failed attempt: the retry budget is not spent.
+            await holdStep(supabase, step, decision.until, { ...stepMeta, waits: waits + 1, held_for: decision.why }, now)
+            stats.deferred++
+            console.log(`[cron] step ${step.id}: held until ${decision.until.toISOString()} (${decision.why})`)
+            continue
+          }
+          if (decision.kind === "stop") {
+            await supabase.from("sequences").update({ status: "cancelled" }).eq("lead_id", lead.id).eq("status", "pending").in("sequence_type", ["no_reply", "replied_not_booked"])
+            await supabase.from("sequences").update({ metadata: { ...stepMeta, stopped: decision.why } }).eq("id", step.id)
+            await cancelStep(supabase, step.id, `follow-ups stopped, ${decision.why}`, stats)
+            continue
+          }
+          // They wrote, booked, opted out or were taken over while this was being written.
+          const { data: fresh } = await supabase.from("leads").select("last_inbound_at, ai_paused, status").eq("id", lead.id).maybeSingle()
+          const { data: mine } = await supabase.from("sequences").select("status").eq("id", step.id).maybeSingle()
+          if (mine?.status !== "processing" || fresh?.last_inbound_at !== lead.last_inbound_at || fresh?.ai_paused || isTerminalLeadStatus(fresh?.status)) {
+            await cancelStep(supabase, step.id, "the lead moved on while the follow-up was being written", stats)
+            continue
+          }
+          response = decision.text
+          const { data: row, error: rowErr } = await supabase.from("conversations").insert({
+            lead_id: lead.id, company_id: step.company_id, direction: "outbound", sent_by: "ai", body: response, channel: "sms",
+          }).select("id").single()
+          if (rowErr) throw new Error(`could not save the follow-up: ${rowErr.message}`)
+          ghostId = row.id
+          await supabase.from("leads").update({ last_message_at: now.toISOString() }).eq("id", lead.id)
         } else {
           const result = await processAndSave(lead.id, step.company_id, null, undefined, followUpAngle)
           response = result.response || null
@@ -446,6 +519,7 @@ export async function GET(req: NextRequest) {
         .eq("id", step.id)
 
       const lastStep = LAST_STEP[step.sequence_type] ?? 0
+      const bySchedule = beforeMeasure && step.sequence_type === "replied_not_booked"
       if (step.sequence_type === "quote_follow_up") {
         // Quote chase: the lead stays in the quote stage. When the last text
         // has gone out with no decision, a person takes it from here.
@@ -454,7 +528,11 @@ export async function GET(req: NextRequest) {
           const who = `${lead.first_name ?? ""} ${lead.last_name ?? ""}`.trim() || lead.phone
           notifyOwner(step.company_id, `Quote follow-up finished for ${who}: six texts over a month, no decision. Worth a personal call, or mark the lead lost in your CRM.`).catch(() => {})
         }
-      } else if (step.step >= lastStep) {
+      } else if (bySchedule && stepMeta.final !== true && stepMeta.cold !== true) {
+        // Mid-cadence: the lead stays in the stage it is in.
+      } else if (beforeMeasure && lead.needs_attention && !(step.sequence_type === "no_reply" && step.step < 6)) {
+        // Handed to the owner: a silent lead is the owner's to close, never the cron's.
+      } else if (bySchedule ? stepMeta.final === true : step.step >= lastStep) {
         // Last step exhausted — mark lead as lost
         await supabase
           .from("leads")
@@ -473,7 +551,7 @@ export async function GET(req: NextRequest) {
           .in("status", earlyStatuses)
       } else if (step.sequence_type === "replied_not_booked") {
         // Replied but didn't book — mark cold after all nurture steps are sent
-        if (step.step >= lastStep - 1) {
+        if (bySchedule || step.step >= lastStep - 1) {
           await supabase
             .from("leads")
             .update({ status: "cold" })
@@ -524,6 +602,8 @@ export async function GET(req: NextRequest) {
       }
     }
   }
+
+  if (onlyCompany) return NextResponse.json({ processed, ...stats })
 
   // ── Process scheduled voice callbacks (lead-requested callbacks) ────────────
   const { data: dueCalls } = await supabase

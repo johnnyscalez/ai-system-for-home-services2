@@ -656,6 +656,25 @@ export async function planTurn(
   if (withOwner && !cameAround && intent !== "stop") {
     const person = owner.first || "someone from the team"
     const office = (intake.business?.businessPhone ?? "").trim()
+    // They are answering "did you reach Brian?": telling someone who just spoke to
+    // the owner that the owner will call them is wrong (it happened, 2026-12-27).
+    if (kind === "reply" && !opts.skipRead && inbound?.trim() && !isPlainThanks(inbound)) {
+      const { readOwnerContact, ownerContactReply } = await import("@/lib/owner-contact")
+      const read = await readOwnerContact({
+        owner, inbound, companyId, leadId,
+        transcript: history.map((m) => `${m.direction === "inbound" ? "Homeowner" : "Assistant"}: ${m.body}`).join("\n"),
+      })
+      if (read.contact !== "none") {
+        const { text, tellOwner } = ownerContactReply(read.contact, read.bestTime, owner)
+        // The reply says the owner is being told, so the owner is told first.
+        if (tellOwner) {
+          const { notifyOwnerCallNeeded } = await import("@/lib/notifications")
+          await notifyOwnerCallNeeded(companyId, leadId, tellOwner)
+            .catch((err) => console.error("[turn-director] owner alert failed:", err))
+        }
+        return { ...base, stage: "handoff", blockSlots: true, say: text, directive: "" }
+      }
+    }
     return {
       ...base, stage: "handoff", blockSlots: true,
       // A plain "ok thanks" gets a plain reply with no model call. Anything else

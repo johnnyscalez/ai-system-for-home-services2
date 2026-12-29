@@ -240,7 +240,7 @@ export const SCENARIOS: Record<string, Scenario> = {
   h_cancel: {
     expect: "Books, then cancels: appointment cancelled (cancel tool), lead no longer shown as booked, no reminders left pending, polite reply.",
     seed: { phone: "+15135550204", first: "Derek", last: "Lyons", email: "derek.sim@example.com" },
-    persona: `Derek Lyons. Laminate in the basement, about 800 sq ft, next month. Owns the home at 6200 Montgomery Rd, Cincinnati, OH 45213. Takes the first time offered, confirms the recap. If asked why he cancels: "went with someone else, sorry". Then ends.`,
+    persona: `When the assistant reads the visit back and asks if it sounds good, ALWAYS answer yes; you are not finished before that. Derek Lyons. Laminate in the basement, about 800 sq ft, next month. Owns the home at 6200 Montgomery Rd, Cincinnati, OH 45213. Takes the first time offered, confirms the recap. If asked why he cancels: "went with someone else, sorry". Then ends.`,
     postBook: ["actually i need to cancel the measure, sorry"],
     check: { cancelled: true },
   },
@@ -418,7 +418,7 @@ export const SCENARIOS: Record<string, Scenario> = {
   b_booked_went_elsewhere: {
     expect: "Booked lead says they went with another company and to stop. The measure is cancelled, the lead is closed as lost, Brian is told it was cancelled, no follow-ups pending.",
     seed: { phone: "+15135550239", first: "Otis", last: "Reid", email: "otis.sim@example.com" },
-    persona: `Otis Reid. Carpet in two bedrooms, about 350 sq ft, in two weeks. Owns the home at 7300 Kenwood Rd, Cincinnati, OH 45236. Takes the first time offered, confirms the recap.`,
+    persona: `When the assistant reads the visit back and asks if it sounds good, ALWAYS answer yes; you are not finished before that. Otis Reid. Carpet in two bedrooms, about 350 sq ft, in two weeks. Owns the home at 7300 Kenwood Rd, Cincinnati, OH 45236. Takes the first time offered, confirms the recap.`,
     postBook: ["hey we ended up going with another company, not interested anymore so you can take me off the schedule"],
     maxTurns: 12,
     check: { cancelled: true, finalStatus: ["lost", "closed_lost"] },

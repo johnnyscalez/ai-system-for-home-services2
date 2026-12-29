@@ -3,7 +3,7 @@
  *
  * Anything can hand a lead to a person (the assistant, a failed Facebook lead,
  * an engine error, the owner by hand). The lead gets the "needs attention" TAG
- * (leads.needs_attention = true) and its pending follow-ups are cancelled.
+ * (leads.needs_attention = true).
  *
  * It is a tag, not a pipeline stage (Jonathan, 2026-12-29): the lead stays in
  * the stage it is really in (New, In conversation, Quote out...). A database
@@ -11,8 +11,8 @@
  * status "needs_attention" into the tag, so no code path can put a lead in a
  * stage by that name again.
  *
- * The lead stays with a person from there: nothing restarts its follow-ups on
- * its own (Jonathan, 2026-11-25). The tag comes off only when the lead books,
+ * Follow-ups keep running on a tagged lead until the measure is booked
+ * (Jonathan, 2026-12-29; it used to be the other way around). The tag comes off only when the lead books,
  * is closed or lost, or a person removes it.
  *
  * The bookkeeping lives on the lead, in metadata.attention:

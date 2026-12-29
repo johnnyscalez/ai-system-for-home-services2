@@ -115,6 +115,13 @@ export async function PATCH(
       .update({ status: "active_conversation", updated_at: now })
       .eq("id", data.lead_id)
       .eq("status", "appointment_booked") // only if nothing else moved the lead since
+    // No measure on the calendar any more: the follow-ups start again.
+    const { armMeasureFollowUps, isContractor } = await import("@/lib/sequences")
+    const { data: l } = await db.from("leads").select("status, ai_paused, deleted_at").eq("id", data.lead_id).maybeSingle()
+    if (l?.status === "active_conversation" && !l.ai_paused && !l.deleted_at && await isContractor(db, profile.company_id)) {
+      await armMeasureFollowUps(db, data.lead_id, profile.company_id)
+        .catch((e) => console.error(`[appointments/${id}] could not start the follow-ups:`, e))
+    }
   }
 
   // A cancelled or no-show measure that is put back on the calendar is a booked

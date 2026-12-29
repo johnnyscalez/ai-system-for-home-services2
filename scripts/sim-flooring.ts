@@ -21,7 +21,7 @@
 // called, the lead's stage after every turn, what was booked, the follow-ups
 // pending, the texts and emails that would have gone out, and flags from the
 // checks in code (a price, a hand-off without the owner line, times offered to a
-// booked lead, follow-ups pending after a hand-off, ...).
+// booked lead, no follow-ups pending while nothing is booked, ...).
 //
 // Make an env file holding ONLY these keys from .env.local:
 //   NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY,
@@ -248,7 +248,18 @@ async function main() {
         if (!reply || reply.includes("[END]")) break
         await step("lead", reply, () => inbound(company, lead.id, reply!))
       }
-      for (const angle of sc.followUps ?? []) await step(`followup ${angle}`, null, () => processAndSave(lead.id, company, null, undefined, seqLib.FOLLOW_UP_ANGLE[angle]))
+      // Follow-ups as the cron writes them (lib/follow-up-writer.ts), each a day or more after the last.
+      const { decideFollowUp } = await import("../lib/follow-up-writer")
+      let later = Date.now()
+      for (const angle of sc.followUps ?? []) {
+        later += 26 * 60 * 60 * 1000
+        await step(`followup ${angle}`, null, async () => {
+          const d = await decideFollowUp(db, { leadId: lead.id, companyId: company, now: new Date(later) })
+          if (d.kind !== "send") return { response: `(${d.kind}: ${d.why})` }
+          await db.from("conversations").insert({ lead_id: lead.id, company_id: company, direction: "outbound", sent_by: "ai", body: d.text, channel: "sms", created_at: new Date(later).toISOString() })
+          return { response: d.text }
+        })
+      }
 
       // ── mechanical checks ──
       const flags: string[] = []
@@ -288,8 +299,9 @@ async function main() {
           if (!t.texts.some((x: string) => x.includes("Call needed"))) flags.push(`CALL PROMISED BUT OWNER NOT TEXTED t${i}`)
           if (!t.texts.some((x: string) => x.startsWith("[email dry run]"))) flags.push(`CALL PROMISED BUT OWNER NOT EMAILED t${i}`)
         }
-        if (t.before.status === "needs_attention" && t.snap.status === "needs_attention" && /\?/.test(m)) flags.push(`QUESTION ASKED AFTER HAND-OFF t${i}: ${m}`)
-        if (t.snap.status === "needs_attention" && t.snap.pending.length) flags.push(`FOLLOW-UPS PENDING AFTER HAND-OFF t${i}`)
+        if (t.before.status === "needs_attention" && t.snap.status === "needs_attention" && /\?/.test(m) && !/settle on a day for the measure\?/.test(m)) flags.push(`QUESTION ASKED AFTER HAND-OFF t${i}: ${m}`)
+        // No measure booked = still followed up, hand-off or not (Jonathan, Dec 29, 2026).
+        if (t.who === "lead" && ["active_conversation", "qualified", "just_came_in", "contacted"].includes(t.snap.stage) && !t.snap.ai_paused && !t.snap.appts.some((a: any) => a.status === "scheduled") && !t.snap.pending.some((p: string) => p.startsWith("replied_not_booked"))) flags.push(`NO FOLLOW-UPS PENDING, NO MEASURE BOOKED t${i}`)
         if (t.snap.stage === "needs_attention") flags.push(`STAGE IS "needs_attention" t${i}: it must be a tag, the lead keeps its real stage`)
       })
       if (ownerLines > 1) flags.push(`OWNER-CALL LINE SENT ${ownerLines} TIMES`)
@@ -307,7 +319,7 @@ async function main() {
       if (sc.check?.finalStatus && !sc.check.finalStatus.includes(fin.status)) flags.push(`FINAL STAGE ${fin.status}, wanted ${sc.check.finalStatus.join("/")}`)
       if (sc.check?.cancelled && !fin.appts.some((a: any) => a.status === "cancelled")) flags.push("EXPECTED A CANCELLED APPOINTMENT")
       if (sc.check?.spanish) turns.slice(2).forEach((t, i) => { if (/\b(what's|we have|which works|do you|sounds good|you're booked)\b/i.test(t.ai)) flags.push(`ENGLISH REPLY TO A SPANISH LEAD t${i + 2}: ${t.ai}`) })
-      const dead = new Set(["appointment_booked", "closed", "closed_won", "closed_lost", "lost", "unqualified", "needs_attention"])
+      const dead = new Set(["appointment_booked", "closed", "closed_won", "closed_lost", "lost", "unqualified"])
       if (fin.pending.length && (dead.has(fin.status) || fin.ai_paused)) flags.push(`FOLLOW-UPS PENDING ON ${fin.status}: ${fin.pending.join(", ")}`)
 
       const result = { id, expect: sc.expect, turns, errors, flags, final: fin }

@@ -21,6 +21,10 @@
  * keeps every insert site identical and makes the switch apply to rows that already
  * exist. With voice off the cadence stays intact as text messages.
  *
+ * CONTRACTOR ACCOUNTS use buildMeasureFollowUpSchedule instead for a lead who
+ * replied: up to eight texts over 30 days, written by lib/follow-up-writer.ts
+ * from the conversation itself. The cadence above is FieldBuilt's own sales tenant.
+ *
  * All "dayOffset + localHour" steps are scheduled in the company's timezone
  * so they fire at the right wall-clock time regardless of UTC.
  */
@@ -108,9 +112,10 @@ export async function reseedRepliedNotBooked(
   const { data: postTurn } = await supabase
     .from("leads").select("status, ai_paused, needs_attention").eq("id", leadId).single()
   const postStatus = (postTurn?.status as string | undefined) ?? ""
-  // Tagged "needs attention": the lead is with a person. No nurture is re-armed,
-  // whatever stage it is in (hand-offs never restart on their own).
-  const withPerson = postTurn?.needs_attention === true || postStatus === "needs_attention"
+  const contractor = await isContractor(supabase, companyId)
+  // Contractors: a lead handed to the owner still has no measure booked, so it is
+  // still followed up (Jonathan, 2026-12-29). Only the sales tenant stops here.
+  const withPerson = !contractor && ( postTurn?.needs_attention === true || postStatus === "needs_attention")
 
   // Quote stage: the lead is past booking, so the "replied but did not book"
   // nurture makes no sense, and the quote chase must survive a reply (it only
@@ -124,16 +129,21 @@ export async function reseedRepliedNotBooked(
   const skip = ["closed", "closed_won", "closed_lost", "appointment_booked", "lost", "unqualified", "needs_attention", "cold"]
   const shouldSchedule =
     action?.type !== "book_appointment" &&
-    !(action?.type === "update_status" && ["closed_lost", "needs_attention"].includes(action?.status ?? "")) &&
+    !(action?.type === "update_status" && (action.status === "closed_lost" || (action.status === "needs_attention" && !contractor))) &&
     !postTurn?.ai_paused &&
     !withPerson &&
-    !skip.includes(postStatus)
+    !(skip.includes(postStatus) && !(contractor && ["cold", "needs_attention"].includes(postStatus)))
 
   if (!shouldSchedule) {
     await supabase.from("sequences")
       .update({ status: "cancelled" })
       .eq("lead_id", leadId).eq("status", "pending")
     return "cancelled_all"
+  }
+
+  if (contractor) {
+    await armMeasureFollowUps(supabase, leadId, companyId)
+    return "reseeded"
   }
 
   await supabase.from("sequences")
@@ -155,6 +165,42 @@ export async function reseedRepliedNotBooked(
     }))
   )
   return "reseeded"
+}
+
+/** Every account except FieldBuilt's own sales tenant. */
+export async function isContractor(supabase: SequencesDb, companyId: string): Promise<boolean> {
+  const { data } = await supabase.from("companies").select("service_type").eq("id", companyId).maybeSingle()
+  return !!data && data.service_type !== "fieldbuilt_sales"
+}
+
+/**
+ * CONTRACTORS: follow up a lead who has talked to us until the measure is booked.
+ * Replaces whatever was pending. metadata.final marks the last text and
+ * metadata.cold the one after which a silent lead counts as cold.
+ */
+export async function armMeasureFollowUps(
+  supabase: SequencesDb,
+  leadId: string,
+  companyId: string,
+  from = new Date()
+): Promise<void> {
+  await supabase.from("sequences")
+    .update({ status: "cancelled" })
+    .eq("lead_id", leadId).in("sequence_type", ["no_reply", "replied_not_booked"]).eq("status", "pending")
+  const { data: agentCfg } = await supabase
+    .from("ai_agent_config").select("timezone").eq("company_id", companyId).maybeSingle()
+  const steps = buildMeasureFollowUpSchedule(from, (agentCfg?.timezone as string | null) ?? "America/New_York")
+  await supabase.from("sequences").insert(
+    steps.map((s, i) => ({
+      lead_id: leadId,
+      company_id: companyId,
+      sequence_type: "replied_not_booked",
+      step: s.step,
+      scheduled_at: s.scheduledAt.toISOString(),
+      status: "pending",
+      metadata: { ...(i === steps.length - 1 ? { final: true } : {}), ...(i === steps.length - 2 ? { cold: true } : {}) },
+    }))
+  )
 }
 
 // Voice steps: no_reply steps 1 and 4 / replied_not_booked step 3
@@ -336,6 +382,22 @@ export function buildRepliedNotBookedSchedule(lastReplyAt: Date, timezone: strin
   ]
 }
 
+/**
+ * CONTRACTORS: the texts to a lead who replied and has no measure booked.
+ * The first lands 4 hours after their message, only when that is still the same
+ * day and before 6 PM; otherwise the next morning's text is the first one, so
+ * two never land hours apart. Then days 1, 3, 5, 8, 14, 21 and 30.
+ */
+export function buildMeasureFollowUpSchedule(lastReplyAt: Date, timezone: string): SequenceStep[] {
+  const hour = Number(new Intl.DateTimeFormat("en-US", { timeZone: timezone, hour: "numeric", hour12: false }).format(lastReplyAt)) % 24
+  const times: Date[] = []
+  if (hour < 5) times.push(localDayTime(lastReplyAt, 0, 10, timezone))
+  else if (hour < FOLLOW_UP_LAST_HOUR - 4) times.push(new Date(lastReplyAt.getTime() + 4 * 60 * 60 * 1000))
+  for (const [day, at] of [[1, 10], [3, 14], [5, 10], [8, 14], [14, 10], [21, 14], [30, 10]]) {
+    times.push(localDayTime(lastReplyAt, day, at, timezone))
+  }
+  return times.map((scheduledAt, i) => ({ step: i + 1, type: "sms" as StepType, scheduledAt }))
+}
 
 /**
  * QUOTE CHASE: "every quote chased until it signs or says no". Six texts over a
